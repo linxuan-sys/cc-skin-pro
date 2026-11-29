@@ -499,7 +499,7 @@ test('Windows: backslash paths shimmer, open hands the path to PowerShell as dat
   await ui.post({ press: `${root}/a&calc&%USERNAME%.txt` }, { in: 'rows' })
   await ui.post({ press: `${root}/a&calc&%USERNAME%.txt` }, { in: 'rows' })
   await clock.settle()
-  expect(ran.find(a => a[0] === 'powershell')?.at(-1)).toContain('UseShellExecute = $true')
+  expect(ran.filter(a => a[0] === 'powershell').some(a => (a.at(-1) ?? '').includes('UseShellExecute = $true'))).toBe(true)
   expect(envs.at(-1)).toEqual({ PANE_OPEN_TARGET: 'C:\\Users\\k\\proj\\a&calc&%USERNAME%.txt' })
   expect(ran.some(a => ['find', 'sh', 'uname', 'setsid', 'touch', 'cmd'].includes(a[0] ?? ''))).toBe(false)
   await ui.unmount()
@@ -1430,7 +1430,7 @@ for (const [visual, editor, chosen] of [['vim', 'nano', 'vim'], ['', 'nano', 'na
   })
 }
 
-for (const [surface, os] of [['terminal', 'darwin'], ['desktop', 'darwin'], ['terminal', 'win32']] as const) {
+for (const [surface, os] of [['terminal', 'darwin'], ['desktop', 'darwin']] as const) {
   test(`open with editor in an unsupported environment: ${surface} on ${os} requests a toast without opening a file`, { timeoutMs: 20_000, options: { open: 'editor' } }, async ($, on) => {
     const ran: Ran = []
     const root = os === 'win32' ? 'C:/Users/k/proj' : '/Users/k/proj'
@@ -1444,7 +1444,7 @@ for (const [surface, os] of [['terminal', 'darwin'], ['desktop', 'darwin'], ['te
     await ui.post({ press: `${root}/a.md` }, zone)
     await ui.post({ press: `${root}/a.md` }, zone)
     await clock.settle()
-    expect(ran.filter(a => a[0] !== 'uname')).toEqual([['toast', 'Open with: editor requires tmux or herdr on Linux or macOS. Clear Open with to use the default app, or set a custom command.']])
+    expect(ran.filter(a => a[0] !== 'uname')).toEqual([['toast', 'Open with: editor requires tmux, herdr or Windows Terminal. Clear Open with to use the default app, or set a custom command.']])
     await ui.unmount()
   })
 }

@@ -150,6 +150,8 @@ let targetSetting: Target = 'auto'
 let palette: Palette = parsePalette('')
 let inTmux = false
 let inHerdr = false
+let editReady = false
+const editAvailable = () => Boolean(editWithSetting) || inTmux || inHerdr || editReady
 let previewLine = 1
 let previewed: Preview | null = null
 let previewRows = 20
@@ -212,6 +214,7 @@ let watchMissing = false
 let watchTimer: Timer | null = null
 const watchQueue = new Set<string>()
 const WATCH_MS = 150
+const winStamp = new Map<string, number>()
 let noDock = false
 let home = ''
 let platform: Promise<'linux' | 'darwin' | 'win32'> | null = null
@@ -464,6 +467,27 @@ async function watchTree($: EngineInterface): Promise<void> {
   } catch {
     if (watcher === own) watchMissing = true
   }
+}
+
+async function winWatch($: EngineInterface): Promise<void> {
+  const t = await get($)
+  if (!t.root) {
+    winStamp.clear()
+    return
+  }
+  const dirs = [t.root, ...openDirs(t)]
+  const seen = new Set<string>()
+  for (const dir of dirs) {
+    seen.add(dir)
+    const mtime = await $.fs.stat(dir).then(s => s.mtimeMs, () => -1)
+    const before = winStamp.get(dir)
+    if (before !== undefined && before !== mtime) {
+      winStamp.set(dir, mtime)
+      for (const kid of (await list($, dir)) ?? []) watchQueue.add(kid.id)
+    } else winStamp.set(dir, mtime)
+  }
+  for (const gone of winStamp.keys()) if (!seen.has(gone)) winStamp.delete(gone)
+  if (watchQueue.size && !watchTimer) watchTimer = $.clock.after(WATCH_MS, () => void watched($))
 }
 
 function staleGrep($: EngineInterface): void {
@@ -771,7 +795,35 @@ function pumpLoc($: EngineInterface): void {
       void $.ui.invalidate('ui.render')
     }
     void (async () => {
-      if ((await osName($)) === 'win32') return giveUp()
+      if ((await osName($)) === 'win32') {
+        const files: string[] = []
+        let level = [dir]
+        let seen = 0
+        const pruned = new Set(PRUNE)
+        while (level.length && seen <= SIZE_WALK_LIMIT) {
+          const next: string[] = []
+          for (const d of level) {
+            for (const e of (await $.fs.list(d).catch(() => [])) ?? []) {
+              if (++seen > SIZE_WALK_LIMIT) break
+              if (e.kind === 'dir' && !e.isLink && !pruned.has(e.name)) next.push(join(d, e.name))
+              else if (e.kind === 'file' && counted(e.name)) files.push(join(d, e.name))
+            }
+          }
+          level = next
+        }
+        if (epoch !== sizeEpoch) return
+        const counts = new Map<string, number>()
+        for (const file of files.slice(0, 4_000)) {
+          const read = await $.fs.read(file, { as: 'text' }).catch(() => '')
+          let n = 0
+          for (const line of read.split('\n')) if (line.trim()) n += 1
+          if (n > 0) counts.set(file, n)
+        }
+        takeLoc(counts, dir, deep)
+        locTries.delete(key)
+        void $.ui.invalidate('ui.render')
+        return
+      }
       const t = await get($)
       const argv = locArgv(dir, pruneArgs(t.root))
       const run = await $.process.run(deep ? argv : [argv[0] ?? 'find', argv[1] ?? scanFrom(dir), '-maxdepth', '1', ...argv.slice(2)], { timeoutMs: SIZE_TIMEOUT_MS })
@@ -815,6 +867,30 @@ function takeCounts(text: string, dir: string): void {
   for (const [d, n] of counts) fileCounts.set(d, n)
 }
 
+async function walkCounts($: EngineInterface, dir: string): Promise<number> {
+  let total = 0
+  let seen = 0
+  let level = [dir]
+  while (level.length) {
+    const next: string[] = []
+    for (const d of level) {
+      let entries
+      try {
+        entries = await $.fs.list(d)
+      } catch {
+        continue
+      }
+      for (const e of entries) {
+        if (++seen > SIZE_WALK_LIMIT) return -1
+        if (e.kind === 'dir' && !e.isLink && !PRUNE.includes(e.name)) next.push(join(d, e.name))
+        else if (e.kind === 'file') total += 1
+      }
+    }
+    level = next
+  }
+  return total
+}
+
 function pumpCounts($: EngineInterface): void {
   while (counting.size < SIZE_JOBS && countQueue.length) {
     const dir = countQueue.shift() ?? ''
@@ -822,7 +898,10 @@ function pumpCounts($: EngineInterface): void {
     counting.add(dir)
     void (async () => {
       if ((await osName($)) === 'win32') {
-        fileCounts.set(dir, -1)
+        const n = await walkCounts($, dir)
+        if (epoch !== sizeEpoch) return
+        fileCounts.set(dir, n)
+        countTries.delete(dir)
         return
       }
       const t = await get($)
@@ -1288,7 +1367,12 @@ function copyPath($: EngineInterface, id: string, absolute: boolean, surface?: R
 }
 
 async function linkTarget($: EngineInterface, id: string): Promise<string> {
-  if ((await osName($)) === 'win32') return ''
+  if ((await osName($)) === 'win32') {
+    const run = await $.process
+      .run(['powershell', '-NoProfile', '-NonInteractive', '-Command', `(Get-Item -LiteralPath '${id.replace(/'/g, "''").replace(/\//g, '\\')}' -Force).Target`], { timeoutMs: 3_000 })
+      .catch(() => null)
+    return run?.exitCode === 0 ? run.stdout.trim() : ''
+  }
   try {
     const run = await $.process.run(['readlink', '--', id], { timeoutMs: 3_000 })
     return run.exitCode === 0 ? run.stdout.trim() : ''
@@ -2226,8 +2310,21 @@ async function jump($: EngineInterface, query: string, surface?: RenderSurface):
   })
 }
 
+const WIN_FONT_PROBE = "$ErrorActionPreference = 'SilentlyContinue'; $dirs = @((Join-Path $env:WINDIR 'Fonts'), (Join-Path $env:LOCALAPPDATA 'Microsoft\\Windows\\Fonts')); $f = Get-ChildItem -Path $dirs -File | Where-Object { $_.Name -match 'Nerd' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1; if ($f) { $age = [int]((Get-Date) - $f.LastWriteTime).TotalSeconds; if ($age -lt 900) { 'stale' } else { 'ok' } } else { 'missing' }"
+
+function rmOne($: EngineInterface, os: 'linux' | 'darwin' | 'win32', file: string, timeoutMs = 5_000): Promise<unknown> {
+  return os === 'win32'
+    ? $.process.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', `Remove-Item -Force -LiteralPath '${file.replace(/'/g, "''").replace(/\//g, '\\')}' -ErrorAction SilentlyContinue`], { timeoutMs }).catch(() => undefined)
+    : $.process.run(['rm', '-f', '--', file], { timeoutMs }).catch(() => undefined)
+}
+
 async function fontState($: EngineInterface, charset: string): Promise<'ok' | 'stale' | 'missing'> {
   try {
+    if ((await osName($)) === 'win32') {
+      const run = await $.process.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', WIN_FONT_PROBE], { timeoutMs: 5_000 })
+      const out = run.stdout.trim()
+      return out === 'stale' || out === 'missing' ? out : 'ok'
+    }
     const out = (await $.process.run(['sh', '-c', FONT_SCRIPT, 'sh', charset], { timeoutMs: 5_000 })).stdout.trim()
     return out === 'stale' || out === 'missing' ? out : 'ok'
   } catch {
@@ -2395,31 +2492,82 @@ async function diffFile($: EngineInterface, path: string): Promise<void> {
       if (run.exitCode !== 0) $.ui.toast(`could not diff ${shortPath(path)} with ${diffWithSetting}: ${run.stderr.trim().split('\n')[0] || `exit ${run.exitCode}`}`)
       return
     }
+    if (host === 'wt') {
+      const argv = ['wt', '-w', '0', 'nt', '-d', os === 'win32' ? dirname(path).replace(/\//g, '\\') : dirname(path), '--', ...words(diffWithSetting), os === 'win32' ? path.replace(/\//g, '\\') : path]
+      const run = await $.process.run(argv, { timeoutMs: 10_000 })
+      if (run.exitCode !== 0) $.ui.toast(`could not diff ${shortPath(path)} with ${diffWithSetting}: ${run.stderr.trim().split('\n')[0] || `exit ${run.exitCode}`}`)
+      return
+    }
     if (os === 'linux') {
       const argv = ['sh', '-c', LINUX_LAUNCH, 'sh', 'xdg-terminal-exec', 'sh', '-c', 'cd "$1" && shift && exec "$@"', 'sh', dirname(path), ...words(diffWithSetting), path]
       const run = await $.process.run(argv, { timeoutMs: 10_000 })
       if (run.exitCode !== 0) $.ui.toast(`could not diff ${shortPath(path)} with ${diffWithSetting}: ${run.stderr.trim().split('\n')[0] || `exit ${run.exitCode}`}`)
       return
     }
-    $.ui.toast('Diff with: a terminal command needs tmux, herdr or Linux. Clear Diff with to see the diff in the pane.')
+    $.ui.toast('Diff with: a terminal command needs tmux, herdr or Windows Terminal. Clear Diff with to see the diff in the pane.')
   } catch {
     $.ui.toast(`could not diff ${shortPath(path)} with ${diffWithSetting}`)
   }
 }
 
 async function pngHeader($: EngineInterface, file: string): Promise<{ width: number; height: number } | null> {
-  const run = await $.process.run(['od', '-An', '-tu1', '-N24', '--', file], { timeoutMs: 5_000 })
-  return run.exitCode === 0 ? pngSize(Uint8Array.from(run.stdout.trim().split(/\s+/).map(Number))) : null
+  if ((await osName($)) === 'win32') {
+    const read = await $.fs.read(file, { as: 'bytes' }).catch(() => null)
+    if (!read) return null
+    const bytes = Uint8Array.fromBase64(read.base64)
+    return pngSize(bytes.slice(0, 24))
+  }
+  try {
+    const run = await $.process.run(['od', '-An', '-tu1', '-N24', '--', file], { timeoutMs: 5_000 })
+    if (run.exitCode !== 0) return null
+    const bytes = run.stdout.trim().split(/\s+/).filter(Boolean).map(Number)
+    return pngSize(Uint8Array.from(bytes))
+  } catch {
+    return null
+  }
 }
+
+const WIN_POSTER = [
+  "param([string]$Src, [string]$Out, [int]$Px = 1600)",
+  "$ErrorActionPreference = 'Stop'",
+  "Add-Type -AssemblyName System.Drawing",
+  "$img = [Drawing.Image]::FromFile($Src)",
+  "try {",
+  "  $scale = [Math]::Min(1.0, $Px / [Math]::Max($img.Width, $img.Height))",
+  "  $w = [Math]::Max(1, [int]($img.Width * $scale)); $h = [Math]::Max(1, [int]($img.Height * $scale))",
+  "  $bmp = New-Object Drawing.Bitmap $w, $h",
+  "  $g = [Drawing.Graphics]::FromImage($bmp)",
+  "  $g.InterpolationMode = 'HighQualityBicubic'",
+  "  $g.DrawImage($img, 0, 0, $w, $h)",
+  "  $bmp.Save($Out, [Drawing.Imaging.ImageFormat]::Png)",
+  "  Write-Output $Out",
+  "} finally { $g.Dispose(); $bmp.Dispose(); $img.Dispose() }",
+].join('\n')
+
+const WIN_IMAGE = new Set(['jpg', 'jpeg', 'gif', 'bmp', 'tif', 'tiff', 'ico'])
 
 async function makePicture($: EngineInterface, job: PictureJob): Promise<Picture> {
   try {
-    if ((await osName($)) === 'win32') return { state: 'failed', note: 'image preview needs Linux or macOS' }
+    const os = await osName($)
     let file = job.path
     let size = job.kind === 'png' && job.size <= PNG_DIRECT_BYTES ? await pngHeader($, job.path) : null
     if (size && (size.width > PNG_DIRECT_PIXELS || size.height > PNG_DIRECT_PIXELS)) size = null
     let pages = 0
-    if (!size) {
+    if (!size && os === 'win32') {
+      if (job.kind !== 'image' || !WIN_IMAGE.has(job.path.slice(job.path.lastIndexOf('.') + 1).toLowerCase()))
+        return { state: 'failed', note: `no Windows decoder for ${job.kind === 'image' ? 'this format' : job.kind}`, missing: true }
+      const dir = `${pictureBase}/filetree-preview/${pictureSession}`
+      const out = `${dir}/${job.sig}`
+      const run = await $.process.run(['powershell', '-NoProfile', '-Sta', '-NonInteractive', '-Command', WIN_POSTER, '-Src', job.path.replace(/\//g, '\\'), '-Out', out.replace(/\//g, '\\'), '-Px', '1600'], { timeoutMs: 30_000 })
+      const why = run.stderr.trim().split('\n').filter(Boolean)[0] ?? ''
+      if (run.exitCode === EXIT_MISSING) return { state: 'failed', note: why || 'no decoder on PATH', missing: true }
+      if (run.exitCode !== 0 || !(await $.fs.exists(out))) return { state: 'failed', note: `could not decode${why ? `: ${why}` : ''}` }
+      file = out
+      sessionDir = dirname(file)
+      size = await pngHeader($, file)
+      const keep = `if (Test-Path -LiteralPath '${dir.replace(/'/g, "''").replace(/\//g, '\\')}') { Get-ChildItem -LiteralPath '${dir.replace(/'/g, "''").replace(/\//g, '\\')}' -Filter *.png | Sort-Object LastWriteTime -Descending | Select-Object -Skip ${CACHE_KEEP} | Remove-Item -Force -ErrorAction SilentlyContinue }`
+      void $.process.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', keep], { timeoutMs: 10_000 }).catch(() => undefined)
+    } else if (!size) {
       const doc = job.kind === 'pdf' || job.kind === 'office'
       const argv = ['sh', '-c', POSTER, 'sh', job.path, pictureBase, pictureSession, job.sig, doc ? job.kind : job.kind === 'video' ? 'video' : 'image', coderFor(job.path), String(CACHE_KEEP), POLICY, ...(doc ? [String(job.page), String(job.px), job.pdf] : [])]
       const made = doc ? await spawnRun($, job, argv) : await $.process.run(argv, { timeoutMs: 30_000 })
@@ -2444,7 +2592,8 @@ async function makePicture($: EngineInterface, job: PictureJob): Promise<Picture
 function forget($: EngineInterface, path: string): void {
   const old = pictures.get(path)
   pictures.delete(path)
-  if (old?.picture.state === 'ready' && old.picture.file !== path) void $.process.run(['rm', '-f', '--', old.picture.file], { timeoutMs: 5_000 }).catch(() => undefined)
+  const pic = old?.picture
+  if (pic?.state === 'ready' && pic.file !== path) void osName($).then(os => rmOne($, os, pic.file))
 }
 
 let shownPng: { file: string; generation: number; png: string } | null = null
@@ -2496,7 +2645,7 @@ async function convert($: EngineInterface, job: PictureJob): Promise<void> {
     const entry = pictures.get(cur.key)
     if (entry?.sig === cur.sig && made.state === 'failed' && made.note === 'cancelled') pictures.delete(cur.key)
     else if (entry?.sig === cur.sig) entry.picture = made
-    else if (made.state === 'ready' && made.file !== cur.path) void $.process.run(['rm', '-f', '--', made.file], { timeoutMs: 5_000 }).catch(() => undefined)
+    else if (made.state === 'ready' && made.file !== cur.path) void osName($).then(os => rmOne($, os, made.file))
     void $.ui.invalidate('ui.render')
     cur = nextJob
     nextJob = null
@@ -2758,7 +2907,7 @@ async function showPreview($: EngineInterface, path: string): Promise<void> {
 let previewDesk = false
 
 function previewFocusKey(): 'edit' | 'back' {
-  return !previewDesk && (editWithSetting || inTmux || inHerdr) ? 'edit' : 'back'
+  return !previewDesk && editAvailable() ? 'edit' : 'back'
 }
 
 function parkPreview($: EngineInterface): void {
@@ -2851,7 +3000,7 @@ async function openFile($: EngineInterface, path: string, how: { mode?: string; 
   const os = await osName($)
   const host = mode === 'editor' ? await editorHost($, os) : ''
   if (mode === 'editor' && !host) {
-    $.ui.toast('Open with: editor requires tmux or herdr on Linux or macOS. Clear Open with to use the default app, or set a custom command.')
+    $.ui.toast('Open with: editor requires tmux, herdr or Windows Terminal. Clear Open with to use the default app, or set a custom command.')
     return
   }
   const native = (p: string) => (os === 'win32' ? p.replace(/\//g, '\\') : p)
@@ -2859,6 +3008,13 @@ async function openFile($: EngineInterface, path: string, how: { mode?: string; 
   const editor = mode === 'editor' ? (await $.env.get('VISUAL')) || (await $.env.get('EDITOR')) || 'vi' : undefined
   try {
     if (editor && host === 'herdr') return await openInHerdr($, editor, path, how.line)
+    if (editor && host === 'wt') {
+      const dirArg = native(dirname(path))
+      const argv = ['wt', '-w', '0', 'nt', '-d', dirArg, '--', ...words(editor), native(path), ...(how.line ? [`+${how.line}`] : [])]
+      const run = await $.process.run(argv, { timeoutMs: 10_000 })
+      if (run.exitCode !== 0) $.ui.toast(`could not open ${path} with ${editor}: ${run.stderr.trim().split('\n')[0] || `exit ${run.exitCode}`}`)
+      return
+    }
     const { argv, init } = editor ? tmuxOpenCommand(editor, path, how.line, targetSetting) : custom ? { argv: os === 'linux' ? ['sh', '-c', LINUX_LAUNCH, 'sh', ...custom] : custom, init: { timeoutMs: 10_000 } } : openCommand(os, path)
     const run = await $.process.run(argv, init)
     if (run.exitCode !== 0) $.ui.toast(`could not open ${path} with ${editor ?? custom?.[0] ?? argv[0]}: ${run.stderr.trim().split('\n')[0] || `exit ${run.exitCode}`}`)
@@ -2867,8 +3023,8 @@ async function openFile($: EngineInterface, path: string, how: { mode?: string; 
   }
 }
 
-async function editorHost($: EngineInterface, os: 'linux' | 'darwin' | 'win32'): Promise<'tmux' | 'herdr' | ''> {
-  if (os === 'win32') return ''
+async function editorHost($: EngineInterface, os: 'linux' | 'darwin' | 'win32'): Promise<'tmux' | 'herdr' | 'wt' | ''> {
+  if (os === 'win32') return 'wt'
   if (await $.env.get('TMUX')) return 'tmux'
   return (await $.env.get('HERDR_ENV')) ? 'herdr' : ''
 }
@@ -2881,13 +3037,18 @@ async function openInHerdr($: EngineInterface, editor: string, path: string, lin
 }
 
 async function openTerminal($: EngineInterface, dir: string): Promise<void> {
-  const host = await editorHost($, await osName($))
+  const os = await osName($)
+  const host = await editorHost($, os)
   if (!host) {
     $.ui.toast('t opens a shell in a new tmux or herdr pane; run Claude Code inside tmux or herdr to use it')
     return
   }
   try {
-    const argv = host === 'tmux' ? tmuxCommand(targetSetting, dir, [(await $.env.get('SHELL')) || 'sh']) : herdrSplit((await $.env.get('HERDR_BIN_PATH')) || 'herdr', dir, targetSetting, (await $.env.get('HERDR_WORKSPACE_ID')) || '')
+    const argv = host === 'wt'
+      ? ['wt', '-w', '0', 'nt', '-d', os === 'win32' ? dir.replace(/\//g, '\\') : dir]
+      : host === 'tmux'
+        ? tmuxCommand(targetSetting, dir, [(await $.env.get('SHELL')) || 'sh'])
+        : herdrSplit((await $.env.get('HERDR_BIN_PATH')) || 'herdr', dir, targetSetting, (await $.env.get('HERDR_WORKSPACE_ID')) || '')
     const run = await $.process.run(argv, { timeoutMs: 10_000 })
     if (run.exitCode !== 0) $.ui.toast(`could not open a terminal in ${shortPath(dir)}: ${(host === 'herdr' ? herdrError(run.stderr) : run.stderr.trim().split('\n')[0]) || `exit ${run.exitCode}`}`)
   } catch (err) {
@@ -2896,7 +3057,7 @@ async function openTerminal($: EngineInterface, dir: string): Promise<void> {
 }
 
 async function editPreview($: EngineInterface, path: string): Promise<void> {
-  if (editWithSetting || inTmux || inHerdr) await openFile($, path, { mode: editWithSetting || 'editor', line: previewLine })
+  if (editWithSetting || editAvailable()) await openFile($, path, { mode: editWithSetting || 'editor', line: previewLine })
 }
 
 async function quickLook($: EngineInterface, path: string): Promise<void> {
@@ -3260,11 +3421,12 @@ export const register: Register = (on, options) => {
     await $.command.register({ name: 'filetree', description: 'Show or hide the file tree; args: [path | open | keys] (no path = cwd, open = never hide, keys = bind alt+l / alt+h to move the keys to and from the tree)', immediate: true })
     if (palette.unknown.length) void $.ui.toast(`filetree palette: ignored ${palette.unknown.join(' ')}; use key=#hex with fg, bg, accent, muted, urgent, selection, hover, jump, added, modified, renamed, add or del`)
     const windows = (await $.env.get('OS')) === 'Windows_NT'
+    editReady = windows
     useDrives(windows)
     inTmux = !windows && Boolean(await $.env.get('TMUX'))
     inHerdr = !windows && Boolean(await $.env.get('HERDR_ENV'))
     pictureSession = (await $.session.id()).replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64) || 'session'
-    pictureBase = ((await $.env.get('XDG_RUNTIME_DIR')) || (await $.env.get('TMPDIR')) || '/tmp').replace(/\/+$/, '') || '/'
+    pictureBase = ((await $.env.get('XDG_RUNTIME_DIR')) || (await $.env.get('TMPDIR')) || (await $.env.get('TEMP')) || (await $.env.get('TMP')) || '/tmp').replace(/[\\/]+$/, '').replace(/\\/g, '/') || '/'
     home = posix(((await $.env.get('HOME')) || (await $.env.get('USERPROFILE')) || '').replace(/[\\/]+$/, ''))
     activityId = Math.max(activityId, ...(await activities($)).map(a => a.id))
     void (async () => {
@@ -3278,7 +3440,7 @@ export const register: Register = (on, options) => {
         }
         try {
           const remote = Boolean((await $.env.get('SSH_CONNECTION')) || (await $.env.get('SSH_TTY')))
-          noNerd = !remote && (windows || (await fontState($, NERD_PROBE)) !== 'ok')
+          noNerd = !remote && (await fontState($, NERD_PROBE)) !== 'ok'
         } catch {
           noNerd = true
         }
@@ -3295,7 +3457,13 @@ export const register: Register = (on, options) => {
       ageTick = showAge ? $.clock.every(AGE_TICK_MS, () => $.ui.invalidate('ui.render')) : null
       gitPoll?.cancel()
       gitStamp = null
-      gitPoll = $.clock.every(GIT_POLL_MS, () => void followCwd($).then(moved => (moved ? undefined : gitChanged($))).then(() => watchTree($)))
+      gitPoll = $.clock.every(GIT_POLL_MS, async () => {
+        const moved = await followCwd($)
+        if (moved) return
+        await gitChanged($)
+        if ((await osName($)) === 'win32') await winWatch($)
+        else void watchTree($)
+      })
       await shown
     })()
     return next(e)
@@ -3556,7 +3724,13 @@ export const register: Register = (on, options) => {
       const dir = sessionDir
       sessionDir = ''
       pictures.clear()
-      await $.process.run(['sh', '-c', CLEAN, 'sh', dir], { timeoutMs: 10_000 }).catch(() => undefined)
+      const os = await osName($)
+      if (os === 'win32') {
+        const ps = `Remove-Item -LiteralPath '${dir.replace(/'/g, "''").replace(/\//g, '\\')}' -Recurse -Force -ErrorAction SilentlyContinue`
+        await $.process.run(['powershell', '-NoProfile', '-NonInteractive', '-Command', ps], { timeoutMs: 10_000 }).catch(() => undefined)
+      } else {
+        await $.process.run(['sh', '-c', CLEAN, 'sh', dir], { timeoutMs: 10_000 }).catch(() => undefined)
+      }
     }
     if (e.reason === 'clear' || e.reason === 'resume' || e.reason === 'other') {
       noDock = options?.start !== 'on'
@@ -3805,7 +3979,7 @@ export const register: Register = (on, options) => {
       if (desk && Svg) {
         const step = p?.diff ? (p.diff.some(l => l.kind === '@') ? 'file' : 'hunk') : ''
         const toTree = t.nodes.find(n => n.id === t.preview)?.kind === 'dir'
-        const edits = !listing && (editWithSetting || inTmux || inHerdr)
+        const edits = !listing && editAvailable()
         previewDesk = true
         const acts: { id: string; key: string; icon: IconName; hint: string; run: () => Promise<void> }[] = [
           { id: 'pv-k', key: 'k', icon: 'arrow-up', hint: step ? `previous ${step}` : 'up a line', run: () => (step ? jumpDiff($, -1) : scrollPreview($, -1)) },
@@ -3890,7 +4064,7 @@ export const register: Register = (on, options) => {
       return (
         <Box flexDirection="column" minHeight={Math.max(1, e.props.scroll?.bodyRows ?? 1)} backgroundColor={theme.bg || undefined}>
           <Box flexDirection="row">
-            <Button key="back" plain hotkey="h" autoFocus={editWithSetting || inTmux || inHerdr ? undefined : true} label={unicode ? '← files' : '\u{ea9b} files'} onPress={() => void closePreview($)} />
+            <Button key="back" plain hotkey="h" autoFocus={editAvailable() ? undefined : true} label={unicode ? '← files' : '\u{ea9b} files'} onPress={() => void closePreview($)} />
             <Text> </Text>
             <Box flexShrink={1} flexGrow={1}>
               <Text bold wrap="truncate-start">{name}</Text>
@@ -3905,7 +4079,7 @@ export const register: Register = (on, options) => {
               return <Button key={`pv-${k}`} plain dimColor hotkey={k} label={label} onPress={() => void (step ? jumpDiff($, by > 0 ? 1 : -1) : scrollPreview($, by)).then(() => parkPreview($))} />
             })}
             {listing ? null : <Button key="pv-d" plain dimColor hotkey="d" label={p?.diff ? (t.nodes.find(n => n.id === t.preview)?.kind === 'dir' ? 'tree' : 'file') : 'diff'} onPress={() => void diffFile($, t.preview)} />}
-            {!listing && (editWithSetting || inTmux || inHerdr) ? <Button key="edit" plain dimColor autoFocus hotkey="e" label={`${unicode ? 'edit' : '\u{ea73} edit'} :${previewLine}`} onPress={() => void editPreview($, t.preview)} /> : null}
+            {!listing && editAvailable() ? <Button key="edit" plain dimColor autoFocus hotkey="e" label={`${unicode ? 'edit' : '\u{ea73} edit'} :${previewLine}`} onPress={() => void editPreview($, t.preview)} /> : null}
           </Box>
           {p?.note ? <Text {...mutedText}>{p.note}</Text> : null}
           {nativeScroll ? directPreview(elements, { ...win, top: first + win.top }, t.preview, markdown, theme.accent) : (
