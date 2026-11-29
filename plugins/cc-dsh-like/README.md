@@ -45,6 +45,22 @@ the variable forces Claude Code's terminal-image path. Set it once; do not set i
 inside GNU screen, in tmux older than 3.3, in a tmux popup, or with tmux's
 `allow-passthrough` off — there the picture cannot draw at all.
 
+## Windows
+
+On Windows the engine speaks the kitty graphics protocol, which **Windows Terminal
+does not implement** (it ships Sixel instead, and Claude Code does not speak
+Sixel). The portrait therefore always falls back to the text Clawd on Windows
+Terminal, by design — no setting changes that.
+
+In particular, do **not** set `CLAUDE_CODE_FORCE_TERMINAL_IMAGES = 1` on Windows:
+Windows Terminal never answers the engine's graphics handshake, so a forced
+image is sent anyway and lands in the terminal as garbage bytes. The Clawd
+fallback is the correct behaviour there.
+
+If you want the real portrait on Windows, run Claude Code in a terminal that
+implements the kitty graphics protocol. **Ghostty ships a Windows build** and
+works; Windows Terminal does not.
+
 ## Install
 
 ```sh
