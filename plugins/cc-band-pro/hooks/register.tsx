@@ -21,8 +21,9 @@ let bandOn = true
  * The command each block runs; the diff block opens this plugin's own replay
  * pane.
  */
-const TARGETS: Readonly<Record<Exclude<BarPress, 'diff' | 'pi'>, string>> = {
+const TARGETS: Readonly<Record<Exclude<BarPress, 'diff'>, string>> = {
   after: 'after',
+  model: 'model',
   tree: 'filetree',
   mark: 'bookmarks',
   usage: 'ctx',
@@ -99,16 +100,12 @@ const pressBar = async ($: EngineInterface, press: BarPress): Promise<void> => {
     return
   }
   if (await needsMouseInput($)) {
-    await $.prompt.fill({ text: `/${press === 'pi' ? 'pi-pane' : TARGETS[press]}`, mode: 'replace' })
+    await $.prompt.fill({ text: `/${TARGETS[press]}`, mode: 'replace' })
 
     return
   }
-  if (press === 'pi') {
-    try {
-      await $.pi.open()
-    } catch {
-      // pi 插件没装：没有可开的 pane
-    }
+  if (press === 'model') {
+    await $.command.run({ command: 'model' }).catch(() => undefined)
 
     return
   }
@@ -281,6 +278,7 @@ export const register: Register = on => {
       const pills = fitPills(
         {
           usage: await read($, usageAtom),
+          model: await $.session.model().catch(() => ''),
           diffCount: (await read($, diffStepsAtom)).length,
           isWorking: e.props.isWorking,
           frame: await read($, frameAtom),

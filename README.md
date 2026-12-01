@@ -46,14 +46,16 @@ Upstream: [hellosverre/claude-skins](https://github.com/hellosverre/claude-skins
 ![cc-band-pro while Claude works](docs/cc-band-pro-runing.png)
 
 The powerline band above the prompt, locked to Catppuccin Mocha. Six blocks — thinking
-(the spinner), the context meter, the diff count (its own replay pane), the file tree,
-bookmarks and pi. Each block opens its plugin's pane at once, mid-turn, without leaving
-a line in the conversation. The band is thin by design: the panes belong to filetree,
-session-meter, after, transcript-bookmarks and cc-pi-team. A press calls a tiny `open()`
+(the spinner), the model name, the diff count (its own replay pane), the file tree,
+bookmarks and the context meter. Most blocks open their plugin's pane at once,
+mid-turn, without leaving a line in the conversation; the model block runs `/model`.
+The band is thin by design: the panes belong to filetree, session-meter, after and
+transcript-bookmarks. A press calls a tiny `open()`
 bridge each companion exposes, so the pane is opened by its own plugin — instant and
 correctly drawn, sidestepping the cross-plugin blank-pane regression
 (anthropics/claude-code#110615) — rather than a queued slash command. Narrow terminals
-drop detail rather than blocks: first the token count, then the meter.
+never shorten a block: when the bar does not fit, whole blocks fold from the right
+into a `+N` counter.
 
 By [Linxuan](https://github.com/linxuan-sys). Original to this marketplace.
 
@@ -231,7 +233,7 @@ Each plugin keeps the license its upstream gave it: MIT, except transcript-bookm
 ![cc-band-pro](docs/cc-band-pro-idle.png)
 ![cc-band-pro 运行中](docs/cc-band-pro-runing.png)
 
-输入框上方的 powerline 横幅，锁定 Catppuccin Mocha。六个块——思考（spinner）、上下文用量、diff 数量（自带 replay 面板）、文件树、书签和 pi。每个块点一下就会在回合中立刻打开对应插件的面板，不往对话里留一行字。横幅本身很薄：面板属于 filetree、session-meter、after、transcript-bookmarks 和 cc-pi-team。点击调用每个伙伴暴露的一个小 `open()` 桥，由面板自己的插件打开——立刻且渲染正确，绕开跨插件开面板空白的回归（anthropics/claude-code#110615）——而不是排队的斜杠命令。窄终端只降级细节、不丢块：先去掉 token 数，再去掉进度条。
+输入框上方的 powerline 横幅，锁定 Catppuccin Mocha。六个块——思考（spinner）、模型名称、diff 数量（自带 replay 面板）、文件树、书签和上下文用量。多数块点一下就会在回合中立刻打开对应插件的面板，不往对话里留一行字；模型块则执行 `/model`。横幅本身很薄：面板属于 filetree、session-meter、after 和 transcript-bookmarks。点击调用每个伙伴暴露的一个小 `open()` 桥，由面板自己的插件打开——立刻且渲染正确，绕开跨插件开面板空白的回归（anthropics/claude-code#110615）——而不是排队的斜杠命令。窄终端不缩短色块：放不下时从右侧整块折叠成一个 `+N` 计数块。
 
 作者：[Linxuan](https://github.com/linxuan-sys)。本站原创。
 

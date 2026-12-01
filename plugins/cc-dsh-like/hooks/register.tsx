@@ -236,9 +236,9 @@ export const register: Register = on => {
     if (normalFile === undefined) {
       $.ui.log('cc-dsh-like: assets/claude-girl.png not found', { to: 'debug' })
     }
-    // Herdr's desktop terminal draws kitty images sent inline but not by file path;
-    // send the bytes there instead.
-    if (normalFile !== undefined && cuteFile !== undefined && (await $.env.get('HC_TERMINAL_SOCKET')) !== undefined) {
+    // Herdr draws kitty images sent inline but not by file path; send bytes there.
+    if (normalFile !== undefined && cuteFile !== undefined &&
+        (await $.env.get('HC_TERMINAL_SOCKET')) !== undefined) {
       const readPng = (path: string): Promise<string> =>
         $.fs.read(path, { as: 'bytes' }).then(file => file.base64)
       const [normal, cute] = await Promise.all([

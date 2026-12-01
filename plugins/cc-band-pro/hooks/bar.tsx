@@ -10,15 +10,15 @@ type Paint = { bg: string; fg: string }
  * gradient, left to right, one step per block. Locked: no themes to pick.
  */
 const BLOCKS: readonly Paint[] = [
-  { bg: '#f2e9fd', fg: '#11111b' }, // pale lavender: the thinking block
-  { bg: '#89dceb', fg: '#11111b' }, // sky: usage until a reading
-  { bg: '#74c7ec', fg: '#11111b' }, // sapphire: diff
-  { bg: '#89b4fa', fg: '#11111b' }, // blue: tree
-  { bg: '#b4befe', fg: '#11111b' }, // lavender: bookmarks
-  { bg: '#cba6f7', fg: '#11111b' }, // mauve: pi, the gradient's end
+  { bg: '#acb8ec', fg: '#11111b' }, // pale lavender: the thinking block
+  { bg: '#acaeec', fg: '#11111b' }, // lilac: the model block
+  { bg: '#beacec', fg: '#11111b' }, // sapphire: diff
+  { bg: '#c7acec', fg: '#11111b' }, // blue: tree
+  { bg: '#d1acec', fg: '#11111b' }, // lavender: bookmarks
+  { bg: '#e4acec', fg: '#11111b' }, // sky: usage until a reading
 ]
 /** The shade the thinking block pulses to while Claude works (pink). */
-const PULSE = '#f5c2e7'
+const PULSE = '#ecacd7'
 /**
  * The usage block's colors as the context fills: green to 30 %, yellow to 60 %,
  * orange to 80 %, red past it — each a Mocha tone, dark text on all.
@@ -32,10 +32,10 @@ const DANGER: Paint = { bg: '#f38ba8', fg: '#11111b' } // red
 const POWERLINE = { open: '\ue0b6', arrow: '\ue0b0', close: '\ue0b4' }
 
 /** Nerd Font icons, at code points every Nerd Font shares. */
-const ICONS = { claude: '\uec82', diff: '\uf440', tree: '\uf07b', bookmark: '\uf02e', context: '\uf1c0', pi: '\u{F06A9}' } as const
+const ICONS = { claude: '\uec82', diff: '\uf440', tree: '\uf07b', bookmark: '\uf02e', context: '\uf1c0' } as const
 
 /** The ASCII words a button's label uses for the icons: a label takes no Nerd Font glyphs. */
-const ICON_WORDS: Readonly<Record<string, string>> = { [ICONS.diff]: '±', [ICONS.context]: 'ctx', [ICONS.pi]: 'pi' }
+const ICON_WORDS: Readonly<Record<string, string>> = { [ICONS.diff]: '±', [ICONS.context]: 'ctx' }
 
 /** The spinner while a turn runs, and how often it moves. */
 const FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
@@ -44,17 +44,15 @@ export const FRAME_MS = 150
 /** The small meter in the usage block: ●●○○○. */
 const METER = { width: 5, fill: '●', empty: '○' }
 
-/** How many times coarser the bar can get; the richest that fits is drawn. */
-const MAX_LEVEL = 2
-
 /** What a press on a block runs; the thinking block's opens the After queue. */
-export type BarPress = 'after' | 'diff' | 'tree' | 'mark' | 'usage' | 'pi'
+export type BarPress = 'after' | 'model' | 'diff' | 'tree' | 'mark' | 'usage'
 
 type Pill = {
   key: string
   text: string
   paint: Paint
-  press: BarPress
+  /** The counter at the end of a folded bar has no press. */
+  press?: BarPress
 }
 
 /** A block as barPills builds it, before the Mocha step gives it its paint. */
@@ -62,6 +60,8 @@ type Block = Omit<Pill, 'paint'> & { alert?: Paint }
 
 type BarInput = {
   usage: Usage
+  /** The main loop's model, as /model shows it. */
+  model: string
   /** How many file edits the last turn made. */
   diffCount: number
   isWorking: boolean
@@ -90,8 +90,22 @@ const meter = (percent: number): string => {
 }
 
 /** The usage block's paint as the context fills; `undefined` (the gray) before the first reading. */
-const alertFor = (percent: number | null): Paint | undefined =>
-  percent === null ? undefined : percent >= 80 ? DANGER : percent >= 60 ? ORANGE : percent >= 30 ? WARN : CALM
+const alertFor = (percent: number | null): Paint | undefined => {
+  if (percent === null) {
+    return undefined
+  }
+  if (percent >= 80) {
+    return DANGER
+  }
+  if (percent >= 60) {
+    return ORANGE
+  }
+  if (percent >= 30) {
+    return WARN
+  }
+
+  return CALM
+}
 
 /** Code points a terminal draws two cells wide: East Asian wide and fullwidth forms, emoji. */
 const WIDE: readonly (readonly [number, number])[] = [
@@ -114,29 +128,28 @@ const charCells = (char: string): number => {
 const cells = (text: string): number => [...text].reduce((sum, char) => sum + charCells(char), 0)
 
 /**
- * The six blocks at one level of detail: 0 is everything, and each level up
- * drops one thing, in this order: the usage block's token count, then its
- * meter. The blocks themselves never go: each is the way into its own pane.
+ * The six blocks at full detail. The width never shortens them: fitPills
+ * folds whole blocks from the right into a counter when they do not fit.
  */
-const barPills = (input: BarInput, level: number): Pill[] => {
-  const { usage, isWorking, frame } = input
+const barPills = (input: BarInput): Pill[] => {
+  const { usage, isWorking, frame, model } = input
   const percent = usage.contextPercent
-  const fill = level < 2 && percent !== null ? meter(percent) : ''
-  const tokens = level < 1 && usage.contextTokens !== null ? `· ${formatTokens(usage.contextTokens)}` : ''
+  const fill = percent === null ? '' : meter(percent)
+  const tokens = usage.contextTokens === null ? '' : `· ${formatTokens(usage.contextTokens)}`
   const reading = [percent === null ? '–' : fill, tokens].filter(part => part !== '').join(' ')
 
   const blocks: Block[] = [
     { key: 'thinking', text: isWorking ? `${ICONS.claude} ${FRAMES[frame % FRAMES.length]}` : ICONS.claude, press: 'after' },
+    { key: 'model', text: model === '' ? 'model' : model, press: 'model' },
+    { key: 'diff', text: `${ICONS.diff} replay${input.diffCount > 0 ? ` ${input.diffCount}` : ''}`, press: 'diff' },
+    { key: 'tree', text: `${ICONS.tree} tree`, press: 'tree' },
+    { key: 'mark', text: `${ICONS.bookmark} marks`, press: 'mark' },
     {
       key: 'usage',
       text: reading === '' ? ICONS.context : `${ICONS.context} ${reading}`,
       alert: alertFor(percent),
       press: 'usage',
     },
-    { key: 'diff', text: `${ICONS.diff} replay${input.diffCount > 0 ? ` ${input.diffCount}` : ''}`, press: 'diff' },
-    { key: 'tree', text: `${ICONS.tree} tree`, press: 'tree' },
-    { key: 'mark', text: `${ICONS.bookmark} marks`, press: 'mark' },
-    { key: 'pi', text: `${ICONS.pi} pi`, press: 'pi' },
   ]
   const isPulsing = isWorking && Math.floor(frame / 4) % 2 === 1
 
@@ -152,16 +165,27 @@ const barPills = (input: BarInput, level: number): Pill[] => {
 const barWidth = (pills: readonly Pill[]): number =>
   pills.reduce((sum, pill) => sum + cells(pill.text) + 2, 0) + pills.length + 1
 
-/** The richest blocks that fit in `columns`; the coarsest when none does. */
+/** The `+N` a folded bar ends with; its paint is the first hidden block's step. */
+const fold = (paint: Paint, count: number): Pill => ({ key: 'fold', text: `+${count}`, paint })
+
+/**
+ * Every block when they fit. Otherwise whole blocks come off the right end,
+ * one at a time, and a `+N` counter takes their place — one hidden is `+1`.
+ * When not even one block fits beside the counter, the counter is the bar.
+ */
 export const fitPills = (input: BarInput, columns: number): Pill[] => {
-  for (let level = 0; level < MAX_LEVEL; level++) {
-    const pills = barPills(input, level)
+  const all = barPills(input)
+  if (barWidth(all) <= columns) {
+    return all
+  }
+  for (let count = 1; count < all.length; count++) {
+    const pills = [...all.slice(0, all.length - count), fold(BLOCKS[all.length - count]!, count)]
     if (barWidth(pills) <= columns) {
       return pills
     }
   }
 
-  return barPills(input, MAX_LEVEL)
+  return [fold(BLOCKS[0]!, all.length)]
 }
 
 /**
@@ -187,7 +211,8 @@ export type Elements = {
  * Draws the blocks as a powerline: a round cap, each block on its own
  * background, an arrow in the left block's color over the right one's, a
  * round cap to end. A block with a press is a button (a click, or Enter while
- * the band holds the focus).
+ * the band holds the focus); the folded bar's `+N` counter has no press and is
+ * drawn as plain text.
  */
 export const drawPowerline = (
   { Box, Text, Button }: Elements,
@@ -201,12 +226,19 @@ export const drawPowerline = (
       </Text>
       {pills.flatMap((pill, index) => {
         const following = pills[index + 1]
+        const press = pill.press
         return [
-          <Button key={`${pill.key}-button`} label={plainLabel(pill.text) || pill.press} plain onPress={() => onPress(pill.press)}>
-            <Text backgroundColor={pill.paint.bg} color={pill.paint.fg} bold>
+          press === undefined ? (
+            <Text key={`${pill.key}-text`} backgroundColor={pill.paint.bg} color={pill.paint.fg} bold>
               {` ${pill.text} `}
             </Text>
-          </Button>,
+          ) : (
+            <Button key={`${pill.key}-button`} label={plainLabel(pill.text) || press} plain onPress={() => onPress(press)}>
+              <Text backgroundColor={pill.paint.bg} color={pill.paint.fg} bold>
+                {` ${pill.text} `}
+              </Text>
+            </Button>
+          ),
           <Text key={`${pill.key}-edge`} color={pill.paint.bg} backgroundColor={following?.paint.bg}>
             {following === undefined ? POWERLINE.close : POWERLINE.arrow}
           </Text>,

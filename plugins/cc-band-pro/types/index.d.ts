@@ -33,7 +33,5 @@ declare module 'claude-code' {
     filetree: { open: () => Promise<void> }
     bookmarks: { open: () => Promise<void> }
     sessionMeter: { open: () => Promise<void> }
-    /** The pi plugin's bridge; absent when that plugin is not loaded. */
-    pi: { open: () => Promise<void> }
   }
 }

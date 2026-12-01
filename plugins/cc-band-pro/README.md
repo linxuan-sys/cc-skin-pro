@@ -2,20 +2,20 @@
 
 cc-skin-pro's powerline bar, and nothing else, locked to Catppuccin Mocha. No
 themes, no picker, no settings: one band above the prompt, six blocks, each a
-click away from the plugin that owns its pane.
+click away from what it opens.
 
 ```
- 󰚩 ⠹   ●●○○○ · 213k   replay 3   tree    marks    pi  
+ 󰚩 ⠹   model   replay 3   tree    marks   ●●○○○ · 213k  
 ```
 
 | Block | Shows | A click |
 | --- | --- | --- |
 | Thinking | The Claude glyph, with a spinner and a pink pulse while a turn runs | Opens the After queue pane (the `after` plugin) |
-| Usage | The context meter and tokens; green to 30 %, yellow to 60 %, orange to 80 %, red past it | Runs `/ctx` |
+| Model | The model name, as `/model` shows it | Runs `/model` |
 | Replay | How many Edit and Write calls the last turn made | Opens cc-band-pro's own Diff pane: step through each edit, `p`/`n`, `↑↓` scroll, `c` or Esc closes |
 | Tree | `tree` | Runs `/filetree` |
 | Marks | A bookmark icon | Opens the Bookmarks pane (the `transcript-bookmarks` plugin) |
-| Pi | ` pi` | Opens the Pi output pane (the `pi` plugin) |
+| Usage | The context meter and tokens; green to 30 %, yellow to 60 %, orange to 80 %, red past it | Runs `/ctx` |
 
 ## Commands
 
@@ -25,25 +25,9 @@ click away from the plugin that owns its pane.
 ## What it needs
 
 - **A Nerd Font** in the terminal, for the powerline caps and the icons.
-- **filetree**, **session-meter**, **after**, **transcript-bookmarks** and **pi** —
+- **filetree**, **session-meter**, **after** and **transcript-bookmarks** —
   optional. Each block opens its own plugin's pane; cc-band-pro only asks for
   it, so a block whose plugin is missing still draws, and a press does nothing at all.
-
-## The Pi block
-
-The last block, ` pi`, opens the Pi output pane. That pane belongs to a
-separate plugin, **pi**, which cc-band-pro does not depend on.
-
-Install it from its own marketplace:
-
-```bash
-claude plugin marketplace add linxuan-sys/cc-pi-team
-claude plugin install pi@cc-pi-team
-```
-
-Without that plugin the block still draws, and a press does nothing at all: the
-engine's hooks compiler refuses any read of `$` other than a `$.noun.event(...)`
-call, so no plugin can ask whether another one is loaded.
 
 ## How it lives with the other bands
 
