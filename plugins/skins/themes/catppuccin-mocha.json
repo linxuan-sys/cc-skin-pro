@@ -1,0 +1,16 @@
+{
+  "name": "CC Skin Pro mocha",
+  "base": "dark",
+  "overrides": {
+    "userMessageBackground": "#181825",
+    "userMessageBackgroundHover": "#1e1e2e",
+    "composerSidebarBackground": "#1e1e2e",
+    "promptBorder": "#89b4fa",
+    "diffAdded": "#234534",
+    "diffRemoved": "#5f2d36",
+    "diffAddedDimmed": "#203231",
+    "diffRemovedDimmed": "#3f2632",
+    "diffAddedWord": "#27663a",
+    "diffRemovedWord": "#963a3d"
+  }
+}
