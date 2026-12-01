@@ -1,11 +1,12 @@
 # filetree (local fork)
 
-Forked from [data-goblin/claude-code-filetree](https://github.com/data-goblin/claude-code-filetree), MIT, © Kurt Buhler. Kept in step with upstream 0.8.5 (upgraded 2026-11-20 from 0.8.3; 0.8.5 adds the right-click `copy` option, a dark-terminal theme and treemap label contrast, all adopted).
+Forked from [data-goblin/claude-code-filetree](https://github.com/data-goblin/claude-code-filetree), MIT, © Kurt Buhler. Kept in step with upstream 0.9.2 (upgraded 2026-12-02 from 0.8.5, which itself was adopted 2026-11-20; 0.9.x splits the old monolith `hooks/register.tsx` into `hooks/*` modules and adds the transparent background, header-button persistence, right-column cycling, the follow-work write threshold and scoped Bash rescans, all adopted).
 
 Local changes:
 
 - `hooks/tree.ts`: `DEFAULT_THEME.accent` and `DARK_TERMINAL_THEME.accent` are `#cba6f7` (Catppuccin mauve) instead of upstream's `ansi256(4)`/`ansi256(12)`, so the tree's accent matches the Catppuccin skin on light and dark terminals.
 - `.claude-plugin/plugin.json`: Open at start (`start`) defaults to `off` instead of upstream's `on`, and `hooks/register.tsx` treats anything but `on` as closed, so the pane stays closed until `/filetree`.
+- `hooks/register.tsx`: the `/filetree` command returns `{}` instead of a `File tree closed.` / `File tree on …` text line, so toggling it prints nothing in the transcript.
 - Band open-bridge (below).
 
 To take a later upstream release, copy its files over this folder and re-apply these changes; re-check `hooks/register.tsx` and `hooks/tree.ts`, which upstream may edit.

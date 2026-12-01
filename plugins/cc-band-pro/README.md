@@ -46,13 +46,12 @@ Every pane opens at once, mid-turn or not, and no press leaves a line in the
 conversation. The Diff pane is cc-band-pro's own. The others are opened by
 their ids, which works because each plugin keeps the state its pane draws from:
 session-meter's reading comes from `session.measure` and filetree keeps its tree
-following the cwd. When a
-pane's render hook does not answer, or the layout cannot hold it (filetree wants
-the fullscreen layout at 110 columns or more), the block falls back to the
-plugin's command, and a command run from a plugin waits for the turn to end, so
-that press is queued and a toast says so.
+following the cwd. An open a plugin asks for is unasked to the engine, so it is
+only seated from 144 terminal columns; a narrower terminal (a docked sidebar,
+say) leaves the pane open but undrawn until the terminal widens past that.
 
-Typing `/filetree` yourself still opens it mid-turn, as that plugin allows.
+Typing `/filetree` yourself still opens it mid-turn, and from 110 columns, as
+that plugin allows.
 
 ## Files
 

@@ -1,6 +1,6 @@
 # paste-preview (local fork)
 
-Forked from [alan890104/claude-code-paste-preview](https://github.com/alan890104/claude-code-paste-preview) 0.2.0, MIT.
+Forked from [alan890104/claude-code-paste-preview](https://github.com/alan890104/claude-code-paste-preview) 0.3.0 (2026-12-02; the fork came from main@d1550099cb and carries 0.3.0's /clear-/resume handling, per-paste state, thumbnail budget and update check), MIT.
 
 Local changes:
 

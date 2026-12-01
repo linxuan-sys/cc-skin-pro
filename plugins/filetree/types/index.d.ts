@@ -39,7 +39,6 @@ export type FileTree = {
   searchRegex: boolean
   searchContent: boolean
   searchScope: string
-  autoCollapse?: boolean
   sortCol: '' | 'name' | 'git' | 'metric'
   sortDir: 'desc' | 'asc'
   showHidden: boolean
@@ -73,6 +72,9 @@ export type Theme = {
 }
 
 declare module 'claude-code' {
+  interface EngineInterface {
+    filetree: { open: () => Promise<void> }
+  }
   interface PluginState {
     filetree: {
       tree: FileTree
@@ -80,11 +82,5 @@ declare module 'claude-code' {
       activity: Activity[]
       visits: Record<string, { n: number; at: number }>
     }
-  }
-}
-
-declare module 'claude-code' {
-  interface EngineInterface {
-    filetree: { open: () => Promise<void> }
   }
 }

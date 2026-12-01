@@ -17,18 +17,6 @@ const diffIndexAtom = atom({ plugin: 'cc-band-pro', key: 'diffIndex' } as const,
 const BAND_ON_KEY = 'band-on'
 let bandOn = true
 
-/**
- * The command each block runs; the diff block opens this plugin's own replay
- * pane.
- */
-const TARGETS: Readonly<Record<Exclude<BarPress, 'diff'>, string>> = {
-  after: 'after',
-  model: 'model',
-  tree: 'filetree',
-  mark: 'bookmarks',
-  usage: 'ctx',
-}
-
 /** Moves the spinner while a main-thread turn runs. */
 let animation: Timer | undefined
 /** The edits this turn has made so far; they become the diff pane's steps when it ends. */
@@ -65,17 +53,6 @@ const setUp = async ($: EngineInterface) => {
   await update($, usageAtom, current => ({ ...current, ...usage }))
 }
 
-/** Windows Terminal and Herdr keep the session busy, so a plugin-run command queues forever there; fill it for Enter instead. */
-const needsMouseInput = async ($: EngineInterface): Promise<boolean> => {
-  const [wt, program] = await Promise.all([
-    $.env.get('WT_SESSION'),
-    $.env.get('TERM_PROGRAM'),
-  ])
-  const name = program?.toLowerCase()
-
-  return wt !== undefined || name === 'herdr' || name === 'windows_terminal'
-}
-
 /** Opens the diff pane on the last turn's edits, at the first step; a surface that cannot seat it says so in a toast. */
 const openDiff = async ($: EngineInterface): Promise<void> => {
   void update($, diffIndexAtom, () => 0)
@@ -89,18 +66,12 @@ const openDiff = async ($: EngineInterface): Promise<void> => {
 }
 
 /**
- * What a press on the bar does: the diff opens here at once; in a terminal
- * whose session never idles the command is filled for Enter, otherwise the
- * target's bridge opens it now.
+ * What a press on the bar does: the diff opens here at once, model runs its
+ * command, and every other block asks its plugin's bridge to open its pane.
  */
 const pressBar = async ($: EngineInterface, press: BarPress): Promise<void> => {
   if (press === 'diff') {
     await openDiff($)
-
-    return
-  }
-  if (await needsMouseInput($)) {
-    await $.prompt.fill({ text: `/${TARGETS[press]}`, mode: 'replace' })
 
     return
   }
