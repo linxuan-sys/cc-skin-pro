@@ -43,7 +43,7 @@
     {
       "name": "paste-preview",
       "source": "./plugins/paste-preview",
-      "description": "Local fork of paste-preview 0.2.0: previews pasted images above the prompt and appends thumbnails under sent messages; the editor opens only when you click Edit."
+      "description": "Local fork of paste-preview 0.3.0: previews pasted images above the prompt and appends thumbnails under sent messages; the editor opens only when you click Edit."
     },
     {
       "name": "skins",

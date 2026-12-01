@@ -589,14 +589,14 @@ export const dropOriginals = <B extends { type: string; [field: string]: unknown
 //
 // Claude Code updates a plugin from a marketplace like this one only where the person has
 // turned on that marketplace's auto-update (/plugin, Marketplaces). Elsewhere a fix
-// reaches nobody until they look. So, once a day, the mod asks GitHub for its manifest,
-// and where a newer version is out says so, once per version.
+// reaches nobody until they look. So, once a day, the mod asks GitHub for the manifest of
+// this fork's marketplace, and where a newer version is out says so, once per version.
 //
 // The request is a plain GET of a public file: no cookie, no key, nothing about the
 // person. It is not made where Claude Code is told to keep to essential traffic, or where
 // the plugin's "updateCheck" option is off.
 
-const LATEST = 'https://raw.githubusercontent.com/alan890104/claude-code-paste-preview/main/.claude-plugin/plugin.json'
+const LATEST = 'https://raw.githubusercontent.com/linxuan-sys/cc-skin-pro/main/plugins/paste-preview/.claude-plugin/plugin.json'
 const DAY = 24 * 60 * 60 * 1000
 
 // What the store keeps across sessions: when GitHub last answered, and the version the

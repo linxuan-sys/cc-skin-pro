@@ -7,4 +7,5 @@ Local changes:
 - the editor no longer opens automatically on paste; it opens only from the Edit button under a thumbnail;
 - a sent message's thumbnails are appended under the row the plugins below draw, so skins keeps its prompt row;
 - the above-prompt thumbnails are appended under the band the plugins below draw;
-- it depends on `skins@cc-skin-pro` only to load before skins, so it can read the prompt text skins would otherwise blank.
+- it depends on `skins@cc-skin-pro` only to load before skins, so it can read the prompt text skins would otherwise blank;
+- the update check reads this fork's manifest (`linxuan-sys/cc-skin-pro`, `plugins/paste-preview/.claude-plugin/plugin.json`) instead of upstream's, so everyone on this marketplace is told when the fork ships; bump the patch version on each release, and keep it a plain `x.y.z` — `isNewer` refuses anything else.
