@@ -154,7 +154,7 @@ const colorRow = (row: string, width: number, from: string, to: string): Run[] =
   const runs: Run[] = []
   let column = 0
   for (const ch of row) {
-    const t = width <= 1 ? 0 : column / (width - 1)
+    const t = column / (width - 1)
     const step = Math.round(t * (BIG_STEPS - 1)) / (BIG_STEPS - 1)
     const color = ch === ' ' ? undefined : mix(from, to, step)
     const last = runs[runs.length - 1]
@@ -311,6 +311,13 @@ export const register: Register = on => {
       columns = Math.max(1, Math.min(columns0, Math.round(rows / ROWS_PER_COLUMN)))
     }
 
+    // One invisible click layer serves either portrait.
+    const pokeLayer = (
+      <Box key="poke-layer" position="absolute" top={0} left={0}>
+        <Client key={POKE_KEY} module="./poke.tsx" width={columns} height={rows} />
+      </Box>
+    )
+
     const portrait = imageReady && hasGraphics ? (
       <Box key="claude-girl-column" flexDirection="column" alignItems="center" flexShrink={0}>
         <Box key="claude-girl-stack" width={columns} height={rows}>
@@ -325,9 +332,7 @@ export const register: Register = on => {
             rows={rows}
             alt=" "
           />
-          <Box key="poke-layer" position="absolute" top={0} left={0}>
-            <Client key={POKE_KEY} module="./poke.tsx" width={columns} height={rows} />
-          </Box>
+          {pokeLayer}
         </Box>
       </Box>
     ) : (
@@ -347,9 +352,7 @@ export const register: Register = on => {
             {row}
           </Text>
         ))}
-        <Box key="clawd-poke-layer" position="absolute" top={0} left={0}>
-          <Client key={POKE_KEY} module="./poke.tsx" width={columns} height={rows} />
-        </Box>
+        {pokeLayer}
       </Box>
     )
 
@@ -377,7 +380,7 @@ export const register: Register = on => {
     // Banner width is independent of the wordmark: it stays even when the wordmark is gone.
     const bandWidth = Math.max(
       20,
-      Math.min(columns0 - 4, titleRows === undefined ? columns0 - 4 : columns + 2 + titleRows.columns),
+      titleRows === undefined ? columns0 - 4 : Math.min(columns0 - 4, columns + 2 + titleRows.columns),
     )
 
     // The longest tagline can exceed the banner; give it its own width so it is not truncated.

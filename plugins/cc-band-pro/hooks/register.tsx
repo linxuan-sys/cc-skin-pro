@@ -37,20 +37,17 @@ const contextPercent = (context: SessionContextUsage): number | null => {
   return context.percent ?? null
 }
 
-/** How full the context is; absent when the session cannot say. `session.measure`'s own context carries no breakdown. */
-const readUsage = async ($: EngineInterface): Promise<Usage | undefined> => {
-  const maybe = await $.session.usage({ breakdown: 'summary' }).catch(() => undefined)
-  if (maybe === undefined) {
-    return undefined
+/** Reads in what the bar shows: how full the context is; a failed read keeps the last value. */
+const setUp = async ($: EngineInterface) => {
+  const usage = await $.session.usage({ breakdown: 'summary' }).catch(() => undefined)
+  if (usage === undefined) {
+    return
   }
 
-  return { contextPercent: contextPercent(maybe.context), contextTokens: maybe.context.tokens ?? null }
-}
-
-/** Reads in what the bar shows: how full the context is. */
-const setUp = async ($: EngineInterface) => {
-  const usage = await readUsage($)
-  await update($, usageAtom, current => ({ ...current, ...usage }))
+  await update($, usageAtom, () => ({
+    contextPercent: contextPercent(usage.context),
+    contextTokens: usage.context.tokens ?? null,
+  }))
 }
 
 /** Opens the diff pane on the last turn's edits, at the first step; a surface that cannot seat it says so in a toast. */

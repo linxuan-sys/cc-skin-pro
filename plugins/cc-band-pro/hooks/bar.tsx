@@ -134,9 +134,8 @@ const cells = (text: string): number => [...text].reduce((sum, char) => sum + ch
 const barPills = (input: BarInput): Pill[] => {
   const { usage, isWorking, frame, model } = input
   const percent = usage.contextPercent
-  const fill = percent === null ? '' : meter(percent)
   const tokens = usage.contextTokens === null ? '' : `· ${formatTokens(usage.contextTokens)}`
-  const reading = [percent === null ? '–' : fill, tokens].filter(part => part !== '').join(' ')
+  const reading = [percent === null ? '–' : meter(percent), tokens].filter(part => part !== '').join(' ')
 
   const blocks: Block[] = [
     { key: 'thinking', text: isWorking ? `${ICONS.claude} ${FRAMES[frame % FRAMES.length]}` : ICONS.claude, press: 'after' },
@@ -146,7 +145,7 @@ const barPills = (input: BarInput): Pill[] => {
     { key: 'mark', text: `${ICONS.bookmark} marks`, press: 'mark' },
     {
       key: 'usage',
-      text: reading === '' ? ICONS.context : `${ICONS.context} ${reading}`,
+      text: `${ICONS.context} ${reading}`,
       alert: alertFor(percent),
       press: 'usage',
     },
