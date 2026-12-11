@@ -41,8 +41,7 @@ Upstream: [hellosverre/claude-skins](https://github.com/hellosverre/claude-skins
 
 ## 2. cc-band-pro
 
-![cc-band-pro](docs/cc-band-pro-idle.png)
-![cc-band-pro while Claude works](docs/cc-band-pro-runing.png)
+![cc-band-pro](docs/cc-band-pro.png)
 
 The powerline band above the prompt, locked to Catppuccin Mocha. Six blocks — thinking
 (the spinner), the model name, the diff count (its own replay pane), the file tree,
@@ -218,8 +217,7 @@ Each plugin keeps the license its upstream gave it: MIT, except transcript-bookm
 
 ## 2. cc-band-pro
 
-![cc-band-pro](docs/cc-band-pro-idle.png)
-![cc-band-pro 运行中](docs/cc-band-pro-runing.png)
+![cc-band-pro](docs/cc-band-pro.png)
 
 输入框上方的 powerline 横幅，锁定 Catppuccin Mocha。六个块——思考（spinner）、模型名称、diff 数量（自带 replay 面板）、文件树、书签和上下文用量。多数块点一下就会在回合中立刻打开对应插件的面板，不往对话里留一行字；模型块则执行 `/model`。横幅本身很薄：面板属于 filetree、session-meter、after 和 transcript-bookmarks。点击调用每个伙伴暴露的一个小 `open()` 桥，由面板自己的插件打开——立刻且渲染正确，绕开跨插件开面板空白的回归（anthropics/claude-code#110615）——而不是排队的斜杠命令。窄终端不缩短色块：放不下时从右侧整块折叠成一个 `+N` 计数块。
 
