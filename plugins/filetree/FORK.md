@@ -1,6 +1,6 @@
 # filetree (local fork)
 
-Forked from [data-goblin/claude-code-filetree](https://github.com/data-goblin/claude-code-filetree), MIT, © Kurt Buhler. Kept in step with upstream 0.9.2 (upgraded 2026-12-02 from 0.8.5, which itself was adopted 2026-11-20; 0.9.x splits the old monolith `hooks/register.tsx` into `hooks/*` modules and adds the transparent background, header-button persistence, right-column cycling, the follow-work write threshold and scoped Bash rescans, all adopted).
+Forked from [data-goblin/claude-code-filetree](https://github.com/data-goblin/claude-code-filetree), MIT, © Kurt Buhler. Kept in step with upstream 0.10.2 (upgraded 2026-12-11 from 0.9.2, which was upgraded 2026-12-02 from 0.8.5, which itself was adopted 2026-11-20; 0.10.x adds the pinned root, the age style, the untracked-file color (new `untracked` palette key), linked-worktree Follow work, subagent-safe Follow work, the Desktop shimmer and content-search fixes and Windows drive-letter path matching, all adopted).
 
 Local changes:
 

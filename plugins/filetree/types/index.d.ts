@@ -71,6 +71,15 @@ export type Theme = {
   bg: string
 }
 
+export type RootMode = 'cwd' | 'pinned' | 'hand'
+
+export type RootState = {
+  root: string
+  mode: RootMode
+  pin: string
+  warned: string
+}
+
 declare module 'claude-code' {
   interface EngineInterface {
     filetree: { open: () => Promise<void> }
@@ -78,6 +87,7 @@ declare module 'claude-code' {
   interface PluginState {
     filetree: {
       tree: FileTree
+      root: RootState
       theme: Theme
       activity: Activity[]
       visits: Record<string, { n: number; at: number }>
