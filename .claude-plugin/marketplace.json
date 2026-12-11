@@ -1,6 +1,6 @@
 {
   "name": "cc-skin-pro",
-  "description": "A complete Claude Code setup in one marketplace: the dsh-TUI start page, skins and UI polish, and the plugins around them — file tree, context meter, prompt queue, bookmarks, test results, smart compaction and a mod store.",
+  "description": "A complete Claude Code setup in one marketplace: the dsh-TUI start page, skins and UI polish, and the plugins around them — file tree, context meter, prompt queue, bookmarks, test results and smart compaction.",
   "owner": {
     "name": "Linxuan"
   },
@@ -54,11 +54,6 @@
       "name": "redgreen",
       "source": "./plugins/redgreen",
       "description": "Test results in a pane: failures from Claude's vitest, jest, pytest, cargo, go, bun and deno runs, their detail and run history."
-    },
-    {
-      "name": "mod-store",
-      "source": "./plugins/mod-store",
-      "description": "An app store for Claude Code mods in a pane: /mods to browse, search and install 2,700 community mods, with what each can access shown before you install."
     }
   ]
 }

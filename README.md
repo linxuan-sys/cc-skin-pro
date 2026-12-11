@@ -6,8 +6,7 @@
 
 A hand-picked Claude Code marketplace: the **skins** engine, the **cc-band-pro**
 powerline band, and the panes and tools that make them useful — a start page, a file
-tree, context and usage, a prompt queue, bookmarks, test results,
-and a mod store.
+tree, context and usage, a prompt queue, bookmarks and test results.
 
 Some of these plugins are original to this marketplace, some are forks of community
 mods, and the rest are hellosverre's suite carried here so one marketplace holds a
@@ -19,7 +18,7 @@ tracked against its upstream release so updates are deliberate rather than accid
 
 **Original here:** cc-band-pro, cc-dsh-like, sidebar-clear.
 **Local forks:** filetree, session-meter, after, transcript-bookmarks, paste-preview.
-**hellosverre's suite:** skins, redgreen, mod-store.
+**hellosverre's suite:** skins, redgreen.
 
 ## 1. skins
 
@@ -151,16 +150,6 @@ run only updates the status line, so the pane stays out of the way.
 
 Upstream: [hellosverre/redgreen](https://github.com/hellosverre/redgreen) (MIT).
 
-## 11. mod-store
-
-![mod-store](docs/mod-store.png)
-
-An app store for Claude Code mods in a pane: `/mods` browses and searches about 2,700
-community mods, shows what each one can access before you install, and installs with one
-click. Claude can search and compare mods for you, but never installs one itself.
-
-Upstream: [hellosverre/mod-store](https://github.com/hellosverre/mod-store) (MIT).
-
 ## Install
 
 Add the marketplace once:
@@ -182,7 +171,6 @@ claude plugin install session-meter@cc-skin-pro
 claude plugin install after@cc-skin-pro
 claude plugin install transcript-bookmarks@cc-skin-pro
 claude plugin install redgreen@cc-skin-pro
-claude plugin install mod-store@cc-skin-pro
 ```
 
 Run `/reload-plugins` afterwards, or restart Claude Code. `skins` is installed first
@@ -196,7 +184,7 @@ and skins 2.1.287.
 
 This marketplace stands on the work of its upstream authors. Thank you to:
 
-- [hellosverre](https://github.com/hellosverre) for skins, redgreen and mod-store;
+- [hellosverre](https://github.com/hellosverre) for skins and redgreen;
 - [Kurt Buhler](https://github.com/data-goblin) for claude-code-filetree;
 - [Mehmet Aras](https://github.com/arasovic) for session-meter;
 - [Miguel Ángel Durán](https://github.com/midudev) for better-claude (after);
@@ -210,13 +198,13 @@ Each plugin keeps the license its upstream gave it: MIT, except transcript-bookm
 
 # 中文说明
 
-一个精挑细选的 Claude Code 插件商店：**skins** 皮肤引擎、**cc-band-pro** powerline 横幅，以及让它们好用的那些面板和工具——起始页、文件树、上下文与用量、提示词队列、书签、测试结果和 mod 商店。
+一个精挑细选的 Claude Code 插件商店：**skins** 皮肤引擎、**cc-band-pro** powerline 横幅，以及让它们好用的那些面板和工具——起始页、文件树、上下文与用量、提示词队列、书签和测试结果。
 
 这里的插件有的由本站原创，有的是社区插件的 fork，其余是 hellosverre 的套件。收进同一个商店，装齐就是一套完整环境。fork 不是换个皮：依赖 ID 都指向这个商店，加载顺序已经解决（transcript-bookmarks 和 paste-preview 排在 skins 前面，避免被皮肤的整行钩子吞掉；band 把它的伙伴声明为依赖），面板之间不会抢同一个位置；每个都对照上游版本跟踪，更新是有意为之，不会悄悄漂移。
 
 **本站原创：** cc-band-pro、cc-dsh-like、sidebar-clear。
 **本地 fork：** filetree、session-meter、after、transcript-bookmarks、paste-preview。
-**hellosverre 套件：** skins、redgreen、mod-store。
+**hellosverre 套件：** skins、redgreen。
 
 ## 1. skins
 
@@ -301,14 +289,6 @@ Claude 跑测试时，失败会落到对话旁边的面板里：失败测试的�
 
 上游：[hellosverre/redgreen](https://github.com/hellosverre/redgreen)（MIT）。
 
-## 11. mod-store
-
-![mod-store](docs/mod-store.png)
-
-一个 Claude Code mod 应用商店：`/mods` 浏览和搜索约 2,700 个社区 mod，安装前能看到每个 mod 能访问什么，一键安装。Claude 可以帮你搜索和比较 mod，但永远不能替你安装。
-
-上游：[hellosverre/mod-store](https://github.com/hellosverre/mod-store)（MIT）。
-
 ## 安装
 
 先添加商店：
@@ -330,7 +310,6 @@ claude plugin install session-meter@cc-skin-pro
 claude plugin install after@cc-skin-pro
 claude plugin install transcript-bookmarks@cc-skin-pro
 claude plugin install redgreen@cc-skin-pro
-claude plugin install mod-store@cc-skin-pro
 ```
 
 装完跑 `/reload-plugins`，或者重启 Claude Code。skins 放在第一条，因为 transcript-bookmarks 和 paste-preview 依赖它；cc-band-pro 声明了五个伙伴插件作为依赖，装它会一并装上。
@@ -341,7 +320,7 @@ claude plugin install mod-store@cc-skin-pro
 
 这个商店站在上游作者们的肩膀上，感谢：
 
-- [hellosverre](https://github.com/hellosverre)——skins、redgreen、mod-store；
+- [hellosverre](https://github.com/hellosverre)——skins、redgreen；
 - [Kurt Buhler](https://github.com/data-goblin)——claude-code-filetree；
 - [Mehmet Aras](https://github.com/arasovic)——session-meter；
 - [Miguel Ángel Durán](https://github.com/midudev)——better-claude（after）；
