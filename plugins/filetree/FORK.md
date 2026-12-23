@@ -10,7 +10,7 @@ Local changes:
 - `.claude-plugin/plugin.json`: Transparent background (`transparent`) defaults to `on` instead of upstream's `off`.
 - Band open-bridge (below).
 
-To take a later upstream release, copy its files over this folder and re-apply these changes; re-check `hooks/register.tsx` and `hooks/tree.ts`, which upstream may edit.
+To take a later upstream release, copy its files over this folder and re-apply these changes; re-check `.claude-plugin/plugin.json`, `hooks/register.tsx`, `hooks/tree.ts` and `types/index.d.ts`, which upstream may edit.
 
 ## Band open-bridge (2026-11-20)
 

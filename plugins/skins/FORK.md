@@ -10,4 +10,4 @@ Local changes:
 
 - `themes/catppuccin-mocha.json`: not upstream. It ships the Catppuccin Mocha custom theme in the plugin's default `themes/` folder, so installing skins puts it in `/theme`, marked as from skins. Bump `version` in `.claude-plugin/plugin.json` whenever this file changes (0.5.17).
 
-To take a later upstream release, copy its files over this folder and re-apply these local changes.
+To take a later upstream release, copy its files over this folder and re-apply these local changes; re-check `hooks/command.ts`, `hooks/updates.ts` and `themes/catppuccin-mocha.json`.

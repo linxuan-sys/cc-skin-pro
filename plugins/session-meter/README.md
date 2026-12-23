@@ -2,7 +2,7 @@
 
 A docked pane that shows what is happening in a Claude Code session while you work.
 
-> Local fork of [session-meter](https://github.com/arasovic/claude-code-mods/tree/main/session-meter) 0.7.0 by Mehmet Aras, MIT. Kept in `linxuan-plugin` so upstream changes cannot break this copy. The only code change is the internal plugin name in the tool/state namespaces; the pane behaviour is unchanged.
+> Local fork of [session-meter](https://github.com/arasovic/claude-code-mods/tree/main/session-meter) 0.7.0 by Mehmet Aras, MIT. Kept in `linxuan-plugin` so upstream changes cannot break this copy. Local changes: `autoOpen` defaults to `false`, `/ctx` is silent when it opens the pane, display-path `refresh` calls are wrapped in `.catch`, and the band open-bridge; see `FORK.md`.
 
 ![The session-meter pane with context, limits, tools and requests](docs/session-meter.png)
 
