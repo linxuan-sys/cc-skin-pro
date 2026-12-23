@@ -4,6 +4,7 @@ import type { SkinSlot } from '../types'
 import type { ToggleWord } from './command'
 import { SLOTS } from './custom'
 import type { Table } from './markdown'
+import { colourOf } from './skin'
 import { footerRow, groupRow, promptRow, tableRows, toolRow } from './rows'
 import type { Look } from './rows'
 
@@ -23,6 +24,7 @@ export type SettingsActions = {
   icons: () => void
   prompt: () => void
   words: () => void
+  code: () => void
   edit: (slot: SkinSlot) => void
   paint: (hex: string) => void
 }
@@ -43,11 +45,12 @@ const done = { isRunning: false, isErrored: false, isInterrupted: false }
 // A turn as the skin would draw it, built from the same rows the transcript uses.
 function preview(look: Look, width: number) {
   const { Box } = look.ui
+  const at = (time: string) => (look.prefs.time ? `2026-12-22 ${time}` : undefined)
   const word = look.skin.done[0] ?? 'Done'
 
   return (
     <Box flexDirection="column" borderStyle="round" borderColor={look.skin.palette.muted} paddingX={1}>
-      {promptRow(look, 'add rate limiting to the hub api')}
+      {promptRow(look, 'add rate limiting to the hub api', undefined, at('14:51:30'))}
       {toolRow(look, { tool: 'Bash', input: {}, ...done }, 'run', 'pnpm test --filter hub', { ms: 2140 })}
       {toolRow(look, { tool: 'Edit', input: {}, ...done }, 'write', 'apps/hub/src/server.ts', {
         ms: 380,
@@ -60,7 +63,7 @@ function preview(look: Look, width: number) {
         { tool: 'Grep', input: {}, ...done },
       ])}
       {tableRows(look, SAMPLE, Math.max(20, width - 4))}
-      {footerRow(look, word, 41_000, { tools: 6, added: 18, removed: 3 })}
+      {footerRow(look, word, 41_000, { tools: 6, added: 18, removed: 3 }, at('14:52:11'))}
     </Box>
   )
 }
@@ -114,6 +117,7 @@ export function settingsPane(look: Look, ui: PaneUi, model: SettingsModel, actio
         {toggle('shimmer', 's', prefs.shimmer)}
         {toggle('band', 'b', prefs.band)}
         {toggle('countdown', 'w', prefs.countdown)}
+        {toggle('time', 'v', prefs.time)}
         {toggle('clip', 'c', prefs.clipOutput)}
         {toggle('markdown', 'm', prefs.markdown)}
         {toggle('quiet', 'q', prefs.quiet)}
@@ -132,13 +136,14 @@ export function settingsPane(look: Look, ui: PaneUi, model: SettingsModel, actio
         <Button key="icons" label={`icons ${prefs.icons}`} hotkey="i" plain onPress={() => actions.icons()} />
         <Button key="prompt" label={`prompt ${prefs.prompt}`} hotkey="a" plain onPress={() => actions.prompt()} />
         <Button key="words" label={`words ${prefs.words}`} hotkey="e" plain onPress={() => actions.words()} />
+        <Button key="code" label={`code ${prefs.code}`} hotkey="j" plain onPress={() => actions.code()} />
       </Box>
 
       <Box flexDirection="column">
         <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
           {SLOTS.map(slot => (
             <Text>
-              <Text backgroundColor={palette[slot]}>{'  '}</Text>
+              <Text backgroundColor={colourOf(palette, slot)}>{'  '}</Text>
               <Text color={slot === model.editing ? palette.fg : palette.muted} bold={slot === model.editing}>
                 {` ${slot}`}
               </Text>
@@ -155,7 +160,7 @@ export function settingsPane(look: Look, ui: PaneUi, model: SettingsModel, actio
           />
           <Input
             key="hex"
-            label={palette[model.editing]}
+            label={colourOf(palette, model.editing)}
             placeholder="#rrggbb"
             value=""
             submitLabel="paint"

@@ -8,6 +8,7 @@ import { mermaidArt } from '../hooks/mermaid-art'
 import { literal } from '../hooks/rows'
 import { contextPercent } from '../hooks/register'
 import { cardWidth } from '../hooks/svg-kit'
+import gruvbox from '../hooks/themes/gruvbox'
 import noir from '../hooks/themes/noir'
 
 const SURFACES = ['terminal', 'desktop'] as const
@@ -40,6 +41,9 @@ const call = (tool: string, input: unknown, state: object = {}) => ({
   isInterrupted: false,
   ...state,
 })
+
+// Claude Code 2.1.3xx asks a band for this; the pinned build's types do not know it, and a spread passes both.
+const NEWER_BAND = { isCollapsed: false }
 
 type Found = { props: Record<string, unknown>; children?: readonly unknown[] } | undefined
 
@@ -342,6 +346,24 @@ test('a typed prompt sits in an outline sized to its text, other senders keep th
   await notice.unmount()
 })
 
+test('the prompt outline follows muted until a skin sets border', async ($, on) => {
+  stubEngine(on)
+
+  const outline = async () => {
+    const typed = await $.ui.mount({ ...SITE, surface: 'terminal', component: 'UserMessage', requestId: 'm1', props: { text: 'fix the build', origin: { kind: 'composer' }, isExpanded: false } })
+    const column = (await typed.find({ type: 'Box' })) as { children?: readonly { props?: { borderColor?: string } }[] } | undefined
+    await typed.unmount()
+
+    return column?.children?.[0]?.props?.borderColor
+  }
+
+  await runSkin($, 'gruvbox')
+  expect(await outline(), 'a skin that sets no border keeps the outline in muted').toBe(gruvbox.palette.muted)
+
+  await $.tool.call({ tool: 'mcp__skins__design', action: 'save', name: 'sunset', base: 'gruvbox', palette: { border: '#ff8800' } })
+  expect(await outline(), 'a skin that sets border draws the outline in it').toBe('#ff8800')
+})
+
 test('a prompt in Markdown shows its marks as typed, and brackets and parentheses never open math', () => {
   expect(literal('a *b* `c` #d')).toBe('a \\*b\\* \\`c\\` \\#d')
   // `\(…\)` and `\[…\]` are inline and display math in the desktop app's Markdown, and `\,` a thin space.
@@ -407,6 +429,21 @@ test('/skin prompt plain draws the prompt without an outline, and the settings p
   await typed.unmount()
 
   expect(await press()).toBe('prompt left')
+  await pane.unmount()
+})
+
+test('the settings pane switches inline code between the skin’s colour and the accent red', async ($, on) => {
+  stubEngine(on)
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  const press = async () => {
+    await pane.press({ key: 'code' })
+
+    return (await pane.find({ key: 'code' }))?.props.label
+  }
+
+  expect((await pane.find({ key: 'code' }))?.props.label).toBe('code skin')
+  expect(await press()).toBe('code accent')
+  expect(await press()).toBe('code skin')
   await pane.unmount()
 })
 
@@ -809,6 +846,29 @@ test('with tables as text the desktop gets a text grid and the app’s own code 
   expect(await stock.find({ type: 'Text', text: 'stock row' })).toBeDefined()
 })
 
+test('with tables as text a long desktop cell is drawn whole for the app to wrap, never cut with … (#105)', async ($, on) => {
+  stubEngine(on)
+  await runSkin($, 'tables text')
+
+  const long = 'This cell has enough text to go past the column width and needs to wrap onto several lines up to its last word, which is: end.'
+  const ui = await $.ui.mount({
+    ...SITE,
+    surface: 'desktop',
+    component: 'AssistantMessage',
+    requestId: 'tx3',
+    props: { text: `| Item | Description |
+|---|---|
+| Short | ok |
+| Long | ${long} |`, isFirstOfReply: true },
+  })
+  const cell = (await ui.find({ type: 'Text', text: long })) as { props: { wrap?: string } } | undefined
+
+  expect(cell?.props.wrap).toBe('wrap')
+  const texts = (await ui.findAll({ type: 'Text' })) as { children?: unknown[] }[]
+  expect(texts.some(node => node.children?.some(child => typeof child === 'string' && child.endsWith('…')))).toBe(false)
+  await ui.unmount()
+})
+
 test('on the desktop an edit is a diff card and a shell command a terminal card', async ($, on) => {
   stubEngine(on)
 
@@ -1035,7 +1095,7 @@ const BAND = (surface: (typeof SURFACES)[number], isWorking: boolean) =>
     surface,
     component: 'AbovePrompt',
     requestId: 'band',
-    props: { hasSurvey: false, isWorking, maxRows: 4, bodyColumns: 100, scroll: { offset: 0, bodyRows: 4 }, view: {} },
+    props: { ...NEWER_BAND, hasSurvey: false, isWorking, maxRows: 4, bodyColumns: 100, scroll: { offset: 0, bodyRows: 4 }, view: {} },
   }) as const
 
 test('the band offers Compact, nudges at 70% context, and compacts on a press', async ($, on) => {
@@ -1272,6 +1332,21 @@ test('an auto theme follows the system, and SKINS_THEME overrides the setting', 
   await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
   const dark = await $.ui.mount({ ...toolUse(call('Bash', { command: 'ls' })), requestId: 'again' })
   expect(spanColor(await dark.find({ type: 'Text', text: /Bash/ }), 'Bash')).toBe('#ededed')
+})
+
+test('SKINS_THEME still decides when an organization policy keeps the theme setting out of reach (#107)', async ($, on) => {
+  stubEngine(on, { env: true })
+  on('env.get', ($, e) => ({ value: e.name === 'SKINS_THEME' ? 'light' : undefined }))
+  on('config.list', () => {
+    throw new Error('settings are not available to this plugin')
+  })
+  on('session.start', () => ({ cwd: '/work' }))
+  on('command.register', () => ({ value: { command: 'skin' } }))
+  on('tool.register', () => ({ value: { tool: 'mcp__skins__design' } }))
+
+  await $.session.start({ surface: 'desktop', isInteractive: true, cwd: '/work' })
+  const row = await $.ui.mount(toolUse(call('Bash', { command: 'ls' })))
+  expect(spanColor(await row.find({ type: 'Text', text: /Bash/ }), 'Bash')).toBe('#111111')
 })
 
 test('a theme set mid-session is drawn at once, though the settings list still holds the old one', async ($, on) => {
@@ -2461,4 +2536,56 @@ test('/skin calm off puts back the settings it changed, and keeps changes made m
   const listed = await runSkin($, 'list')
   expect(JSON.stringify(listed)).toContain('nord (current)')
   expect(JSON.stringify(listed)).toMatch(/\| calm +\| off +\|/)
+})
+
+test('with time on, the footer and the prompt say when they were stored; rows never seen say nothing', async ($, on) => {
+  const clock = stubEngine(on)
+  const append = (door: string, uuid: string, message: object) => $.session.append({ door, uuid, message } as never).then(() => true, () => false)
+  const prompt = (requestId: string) =>
+    ({ ...SITE, surface: 'terminal', component: 'UserMessage', requestId, props: { text: 'fix the build', origin: { kind: 'composer' }, isExpanded: false } }) as const
+  const footer = (requestId: string) => ({ ...SITE, surface: 'terminal', component: 'TurnDuration', requestId, props: { word: 'Baked', durationMs: 64000 } }) as const
+  const DATED = /\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/
+
+  // An older kit (the pinned CI build) cannot append a row at all: nothing to check there.
+  if (!(await append('prompt', 'p1', { type: 'user', content: [{ type: 'text', text: 'fix the build' }] }))) {
+    return
+  }
+
+  await clock.advance(64_000)
+  await append('notice', 'f1', { type: 'system', name: 'turn_duration', content: [] })
+
+  const off = await $.ui.mount(footer('f1'))
+  expect(await off.find({ type: 'Text', text: DATED }), 'off by default').toBeUndefined()
+  await off.unmount()
+
+  await runSkin($, 'time on')
+  const seen = async (row: ReturnType<typeof prompt> | ReturnType<typeof footer>) => {
+    const ui = await $.ui.mount(row as never)
+    const found = await ui.find({ type: 'Text', text: DATED })
+    await ui.unmount()
+
+    return found !== undefined
+  }
+
+  expect(await seen(prompt('p1'))).toBe(true)
+  expect(await seen(footer('f1')), 'a turn that ended before the switch').toBe(true)
+  expect(await seen(prompt('p0')), 'a prompt from before the mod loaded').toBe(false)
+  expect(await seen(footer('f0'))).toBe(false)
+})
+
+test('a script in the shell card header takes one line', async ($, on) => {
+  stubEngine(on)
+  on('tool.call', () => ({ result: { stdout: '1', stderr: '', interrupted: false } }) as never)
+  await $.tool.call({ tool: 'Bash', tool_use_id: 'sh1', command: "python - <<'EOF'\nprint(1)\nEOF" } as never)
+
+  const ui = await $.ui.mount({
+    ...SITE,
+    surface: 'terminal',
+    component: 'ToolResult',
+    requestId: 'sh1',
+    props: { tool_use_id: 'sh1', tool: 'Bash', output: { stdout: '1', stderr: '', interrupted: false }, isErrored: false },
+  })
+
+  expect(await ui.find({ type: 'Text', text: "python - <<'EOF' …" })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /print\(1\)/ })).toBeUndefined()
 })

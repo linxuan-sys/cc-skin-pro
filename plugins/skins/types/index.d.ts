@@ -1,5 +1,6 @@
 // Every colour a skin names. `fg` is body text, `muted` secondary text, `surface` the
-// band behind a table header, `zebra` every other table row.
+// band behind a table header, `zebra` every other table row. `border` is optional: the
+// outline around a typed prompt, which follows `muted` until a skin sets it.
 export type SkinSlot =
   | 'read'
   | 'write'
@@ -13,6 +14,7 @@ export type SkinSlot =
   | 'muted'
   | 'surface'
   | 'zebra'
+  | 'border'
   | 'ok'
   | 'err'
   | 'warn'
@@ -27,6 +29,9 @@ export type Prefs = {
   // Whose words the spinner and the turn footer show: 'claude' keeps Claude Code's own,
   // whatever the skin says; 'skin' draws the skin's.
   words: 'claude' | 'skin'
+  // How inline code reads: 'skin' in the skin's own colour on its band, 'accent' as a red word
+  // on the band, as Notion draws it.
+  code: 'skin' | 'accent'
   rail: boolean
   // 'text' keeps the skin but draws tables and code as text the desktop can select.
   tables: 'on' | 'text' | 'off'
@@ -34,6 +39,8 @@ export type Prefs = {
   band: boolean
   // When each plan limit resets, beside its meter in the band.
   countdown: boolean
+  // The date and time a turn finished, in its footer, and a prompt was sent, under its outline.
+  time: boolean
   clipOutput: boolean
   markdown: boolean
   quiet: boolean
@@ -118,6 +125,10 @@ declare module 'claude-code' {
       frame: number
       turns: Record<string, TurnStats>
       duration: StateFamily<number>
+      // When a prompt or a turn's footer was stored (epoch ms), by its row.
+      storedAt: StateFamily<number>
+      // Claude Code's own `timeFormat` setting; `auto` where it cannot be read.
+      timeFormat: string
       editing: SkinSlot
       usage: UsageSnap
       // The usage band's countdowns by limit label, as last drawn.

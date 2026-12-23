@@ -2,7 +2,9 @@ import type { ElementTable, RenderSurface } from 'claude-code'
 
 import type { Prefs, Touch, TurnStats } from '../types'
 import { formatDuration, formatMs } from './format'
-import { columnWidths, hardBreaks, isShell, tableArt, widthOf, wrapLines } from './markdown'
+import { columnWidths, hardBreaks, isShell, tableArt, widthOf, wrapLinked } from './markdown'
+import type { CellPiece } from './markdown'
+import { safeHref } from './links'
 import { diffFenceTag, diffRows, fenceDiff, newOnly } from './diff-fence'
 import { FOLD_CODE, FOLD_ROWS, foldButton, shownCount } from './fold'
 import type { Segment, Table } from './markdown'
@@ -15,6 +17,7 @@ import type { Art } from './mermaid-art'
 import type { Chart } from './mermaid'
 import { blockRows } from './prose'
 import { MAX_MARKDOWN } from './reply'
+import { colourOf } from './skin'
 import type { Icons, Kind, Skin } from './skin'
 import { spinnerColor, spinnerIcon, toolIcon } from './icons'
 import type { SpinnerMode } from './icons'
@@ -307,14 +310,15 @@ export const literal = (text: string): string =>
 // and `/skin prompt plain` drops the outline for the skin's prompt marker.
 // On the desktop app the text is the app's own Markdown, which can be selected and copied;
 // a prompt too long for one Markdown block keeps the Text.
-export function promptRow(look: Look, text: string, images?: ReturnType<Ui['Text']>) {
+// `sentAt` is the date and time under it, with `/skin time on`.
+export function promptRow(look: Look, text: string, images?: ReturnType<Ui['Text']>, sentAt?: string) {
   const { Box, Markdown, Text } = look.ui
   const markdown = look.surface === 'terminal' ? null : literal(text)
   const plain = look.prefs.prompt === 'plain'
 
   return (
     <Box flexDirection="column" alignItems={look.prefs.prompt === 'right' ? 'flex-end' : 'flex-start'} marginY={1}>
-      <Box {...(plain ? {} : { borderStyle: 'round' as const, borderColor: look.skin.palette.muted, paddingX: 1 })} flexShrink={1}>
+      <Box {...(plain ? {} : { borderStyle: 'round' as const, borderColor: colourOf(look.skin.palette, 'border'), paddingX: 1 })} flexShrink={1}>
         {plain ? <Text color={look.skin.palette.user}>{`${look.icons.prompt} `}</Text> : ''}
         {markdown === null || markdown.length > MAX_MARKDOWN ? (
           <Text color={look.skin.palette.fg}>{text}</Text>
@@ -322,12 +326,38 @@ export function promptRow(look: Look, text: string, images?: ReturnType<Ui['Text
           <Markdown text={markdown} />
         )}
       </Box>
+      {sentAt === undefined ? '' : <Text color={look.skin.palette.muted}>{sentAt}</Text>}
       {images ?? ''}
     </Box>
   )
 }
 
 const JUSTIFY = { left: 'flex-start', right: 'flex-end', center: 'center' } as const
+
+// One line of a cell. Link text is a Link where the surface draws links, else text in the
+// link colour. A line with no link text is one string.
+function cellLine(look: Look, pieces: readonly CellPiece[]) {
+  const { Link, Text } = look.ui
+  const { palette } = look.skin
+
+  if (pieces.every(piece => piece.href === null)) {
+    return pieces.map(piece => piece.text).join('')
+  }
+
+  return pieces.map(piece => {
+    const href = piece.href === null || look.links !== true ? null : safeHref(piece.href)
+
+    if (href !== null) {
+      return (
+        <Text color={palette.web} underline>
+          <Link href={href}>{piece.text}</Link>
+        </Text>
+      )
+    }
+
+    return piece.href === null ? piece.text : <Text color={palette.web}>{piece.text}</Text>
+  })
+}
 
 // The share of the reported width a table may take at its natural size. Past it, the
 // table spans its container and splits it between columns in proportion: the desktop
@@ -356,11 +386,19 @@ export function tableRows(look: Look, table: Table, maxWidth: number, control?: 
     <Box flexDirection="row" {...(band === undefined ? {} : { backgroundColor: band })}>
       {cells.map((cell, i) => (
         <Box {...size(i)} flexDirection="column" paddingX={CELL_PAD} alignItems={JUSTIFY[table.align[i] ?? 'left']}>
-          {wrapLines(cell, widths[i] ?? 0, Infinity).map(line => (
-            <Text color={palette.fg} bold={isHeader} wrap="truncate-end">
-              {line}
+          {look.surface === 'terminal' ? (
+            wrapLinked(cell, widths[i] ?? 0).map(pieces => (
+              <Text color={palette.fg} bold={isHeader} wrap="truncate-end">
+                {cellLine(look, pieces)}
+              </Text>
+            ))
+          ) : (
+            // The desktop's column is narrower than the width it reports and its font is
+            // proportional, so lines wrapped by cell count would be cut: the app wraps it (#105).
+            <Text color={palette.fg} bold={isHeader} wrap="wrap">
+              {cellLine(look, wrapLinked(cell, Infinity)[0] ?? [])}
             </Text>
-          ))}
+          )}
         </Box>
       ))}
     </Box>
@@ -810,7 +848,8 @@ export function spinnerRow(look: Look, word: string, frame: number, elapsedMs: n
   )
 }
 
-export function footerRow(look: Look, word: string, durationMs: number, stats: TurnStats | undefined) {
+// `finishedAt` is the date and time at its end, with `/skin time on`.
+export function footerRow(look: Look, word: string, durationMs: number, stats: TurnStats | undefined, finishedAt?: string) {
   const { Text } = look.ui
   const { palette } = look.skin
   const facts = [
@@ -826,6 +865,7 @@ export function footerRow(look: Look, word: string, durationMs: number, stats: T
       {hasDiff ? '  ·  ' : ''}
       {hasDiff ? <Text color={palette.ok}>{`+${stats.added}`}</Text> : ''}
       {hasDiff ? <Text color={palette.err}>{` −${stats.removed}`}</Text> : ''}
+      {finishedAt === undefined ? '' : `  ·  ${finishedAt}`}
     </Text>
   )
 }

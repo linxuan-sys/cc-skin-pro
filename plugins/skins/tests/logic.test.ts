@@ -1,10 +1,12 @@
 import { expect, test } from 'claude-code/testing'
 
 import { DEFAULT_PREFS, parsePrefs, runSkinCommand, TOGGLES, withCalm } from '../hooks/command'
+import { commandLine } from '../hooks/shell-rows'
 import { foldLines, shellResultOf, shellStatus } from '../hooks/shell'
-import { buildCustom, resolveSkin, skinNames, withSlot } from '../hooks/custom'
+import { buildCustom, resolveSkin, SLOT_HELP, SLOTS, skinNames, withSlot } from '../hooks/custom'
+import { colourOf } from '../hooks/skin'
 import { runDesign } from '../hooks/designer'
-import { clipLines, diffstat, formatDuration, formatMs, pick, shortenPath } from '../hooks/format'
+import { clipLines, diffstat, formatDuration, formatMoment, formatMs, pick, shortenPath } from '../hooks/format'
 import { columnWidths, copyOf, cutCell, hardBreaks, padCell, splitReply, widthOf, wrapLines } from '../hooks/markdown'
 import { codeSvg, tokenize } from '../hooks/svg-code'
 import { CONTROL_SLOT, fitText, measure as measureAt, settled } from '../hooks/svg-kit'
@@ -12,11 +14,12 @@ import { diffLines, diffSvg, hunksOf } from '../hooks/svg-diff'
 import { fitColumns, kindOfCell, measure, tableSvg, wrapCell } from '../hooks/svg-table'
 import { outputLines, shellOutputOf, terminalSvg } from '../hooks/svg-terminal'
 import { countdownOf, countdownsOf, limitLabel, meterColor, metersKey, metersOf, usageSvg } from '../hooks/svg-usage'
-import { isNewer, starStep, updateNotice } from '../hooks/updates'
-import { deepen, forTheme, gnomeDark, isLightTheme, macDark, resolveLight, toLight, windowsDark } from '../hooks/light'
+import { isNewer, updateNotice } from '../hooks/updates'
+import { deepen, forTheme, gnomeDark, isDarkText, isLightTheme, macDark, resolveLight, toLight, windowsDark } from '../hooks/light'
 import { parseFolders, prefsFor, withFolder, withoutFolder } from '../hooks/folders'
 import { kindOf, summarize, toolLabel } from '../hooks/tools'
 import { SKINS } from '../hooks/themes'
+import { turnKey } from '../hooks/register'
 import { inlineRuns, splitBlocks } from '../hooks/blocks'
 import { errorLine, isQuiet, isReadOnlyShell, segmentsOf } from '../hooks/quiet'
 import tokyoNight from '../hooks/themes/tokyo-night'
@@ -135,6 +138,20 @@ test('wide characters count two cells, so CJK cells are measured and cut in term
   expect(wrapLines('word '.repeat(40), 10, 2)).toEqual(['word word', 'word word…'])
 })
 
+test('turn footer stats keep the newest turns, short ones included (#106)', async () => {
+  const kept = 40
+  const add = (turns: Record<string, number>, ms: number) => Object.fromEntries([...Object.entries(turns), [turnKey(ms), ms]].slice(-kept))
+  let turns: Record<string, number> = {}
+
+  for (let i = 0; i < kept; i += 1) {
+    turns = add(turns, 60000 + i)
+  }
+  turns = add(turns, 900)
+
+  expect(turns[turnKey(900)], 'the newest, shortest turn').toBe(900)
+  expect(turns[turnKey(60000)], 'the oldest turn is the one trimmed').toBeUndefined()
+})
+
 test('a made skin lays its slots over its base, and bad drafts are refused with a reason', async () => {
   const sunset = buildCustom({ name: 'Sunset', base: 'gruvbox', palette: { user: '#FF8800' } }, undefined)
 
@@ -149,6 +166,22 @@ test('a made skin lays its slots over its base, and bad drafts are refused with 
   expect(buildCustom({ name: 'dracula' }, undefined)).toContain('built-in')
   expect(buildCustom({ name: 'x', palette: { user: 'red' } }, undefined)).toContain('bad palette')
   expect(buildCustom({ name: 'x', base: 'nope' }, undefined)).toContain('base must be')
+})
+
+test('border is an optional slot: no built-in sets it, a made skin may, and its light palette is deepened', async () => {
+  expect(SLOTS).toContain('border')
+  expect(SLOT_HELP.border).toContain('muted')
+  expect(SKINS.every(skin => skin.palette.border === undefined && skin.light?.border === undefined)).toBe(true)
+  expect(colourOf(tokyoNight.palette, 'border'), 'unset, it reads as muted').toBe(tokyoNight.palette.muted)
+  expect(toLight(tokyoNight.palette).border, 'a light palette gains none of its own').toBeUndefined()
+
+  const made = buildCustom({ name: 'sunset', base: 'gruvbox', palette: { border: '#FF8800' } }, undefined)
+  const skin = resolveSkin('sunset', { sunset: made as Exclude<typeof made, string> })
+
+  expect(skin?.palette.border).toBe('#ff8800')
+  expect(colourOf(skin!.palette, 'border')).toBe('#ff8800')
+  expect(forTheme(skin!, true).palette.border).toBe(deepen('#ff8800', 0.45))
+  expect(buildCustom({ name: 'x', palette: { border: 'red' } }, undefined)).toContain('bad palette')
 })
 
 test('the terminal skin paints the terminal in its own ANSI colours and keeps hex for the desktop', async () => {
@@ -274,6 +307,25 @@ test('words are the skin’s or Claude Code’s, and anything else stored reads 
   expect(runSkinCommand('words mine', DEFAULT_PREFS, NAMES).message).toBe('usage: /skin words claude|skin')
   expect(runSkinCommand('words', DEFAULT_PREFS, NAMES).prefs.words).toBe('skin')
   expect(runSkinCommand('list', { ...DEFAULT_PREFS, words: 'claude' }, NAMES).message).toMatch(/\| words +\| claude +\|/)
+})
+
+test('inline code is the skin’s colour or the accent red, and anything else stored reads as the skin’s', async () => {
+  expect(DEFAULT_PREFS.code).toBe('skin')
+  expect(parsePrefs({ code: 'accent' }, NAMES).code).toBe('accent')
+  expect(parsePrefs({ code: 'red' }, NAMES).code).toBe('skin')
+  expect(parsePrefs({}, NAMES).code).toBe('skin')
+  expect(runSkinCommand('code accent', DEFAULT_PREFS, NAMES).prefs.code).toBe('accent')
+  expect(runSkinCommand('code skin', { ...DEFAULT_PREFS, code: 'accent' }, NAMES).prefs.code).toBe('skin')
+  expect(runSkinCommand('code red', DEFAULT_PREFS, NAMES).message).toBe('usage: /skin code skin|accent')
+  expect(runSkinCommand('list', { ...DEFAULT_PREFS, code: 'accent' }, NAMES).message).toMatch(/\| code +\| accent +\|/)
+  expect(runSkinCommand('help', DEFAULT_PREFS, NAMES).message).toContain('/skin code skin/accent')
+})
+
+test('a palette’s body colour tells a light background from a dark one', async () => {
+  expect(isDarkText(forTheme(noir, true).palette.fg)).toBe(true)
+  expect(isDarkText(noir.palette.fg)).toBe(false)
+  expect(isDarkText(toLight(tokyoNight.palette).fg)).toBe(true)
+  expect(isDarkText('ansi256(7)')).toBe(false)
 })
 
 test('expand opens every tool group, is off by default, and anything but a boolean stored reads as off', async () => {
@@ -487,11 +539,20 @@ test('a light palette is derived with dark text, light bands and deepened colour
   const light = toLight(tokyoNight.palette)
 
   expect(light.fg).toBe('#1f1f1f')
-  expect(light.surface).toBe('#ffffff')
+  expect(light.surface).toBe('#ededed')
   expect(light.run).toBe(deepen(tokyoNight.palette.run, 0.45))
   expect(deepen('#ffffff', 0.5)).toBe('#808080')
   expect(isLightTheme('light-daltonized')).toBe(true)
   expect(isLightTheme('dark')).toBe(false)
+})
+
+test('every light palette draws its bands a step off a white background', async () => {
+  for (const skin of SKINS.filter(each => each.ansi === undefined)) {
+    const { surface, zebra } = forTheme(skin, true).palette
+
+    expect([skin.name, surface]).not.toEqual([skin.name, '#ffffff'])
+    expect([skin.name, zebra]).not.toEqual([skin.name, '#ffffff'])
+  }
 })
 
 test('SKINS_THEME wins, then the theme, then the terminal and the system for auto', async () => {
@@ -1211,17 +1272,7 @@ test('a release is newer by its first differing part, and anything not x.y.z nev
   expect(isNewer('0.1.2', '0.1.3')).toBe(false)
   expect(isNewer('1.0.0-beta', '0.1.2')).toBe(false)
   expect(isNewer('0.1.3', 'dev')).toBe(false)
-  expect(updateNotice('0.1.3', '0.1.2')).toBe('skins 0.1.3 is out (you have 0.1.2). Run: claude plugin update skins@hellosverre-mods, then restart')
-})
-
-test('the star ask comes once, three days after skins was first seen', () => {
-  const day = 24 * 60 * 60 * 1000
-
-  expect(starStep(undefined, 0)).toEqual({ save: { since: 0, asked: false }, ask: false })
-  expect(starStep({ since: 0, asked: false }, 3 * day - 1)).toEqual({ ask: false })
-  expect(starStep({ since: 0, asked: false }, 3 * day)).toEqual({ save: { since: 0, asked: true }, ask: true })
-  expect(starStep({ since: 0, asked: true }, 30 * day)).toEqual({ ask: false })
-  expect(starStep('junk', 5)).toEqual({ save: { since: 5, asked: false }, ask: false })
+  expect(updateNotice('0.1.3', '0.1.2')).toBe('skins 0.1.3 is out (you have 0.1.2). Run: claude plugin update skins@hellosverre-mods, then /reload-plugins')
 })
 
 test('each system says dark, light, or nothing', async () => {
@@ -1346,4 +1397,30 @@ test('chart and math cards say when their entrance ends', async () => {
     expect(card, `${name} draws`).not.toBeNull()
     expect(card?.entranceMs ?? 0, `${name} settles only after its last animation ends`).toBeGreaterThanOrEqual(animationEndsMs(card?.source ?? ''))
   }
+})
+
+test('a moment reads as date and time, on the clock Claude Code is set to', () => {
+  const afternoon = new Date(2026, 11, 22, 14, 52, 11).getTime()
+
+  expect(formatMoment(afternoon, 'auto')).toBe('2026-12-22 14:52:11')
+  expect(formatMoment(afternoon, '24-hour')).toBe('2026-12-22 14:52:11')
+  expect(formatMoment(afternoon, '%H:%M'), 'a strftime pattern keeps the 24-hour clock').toBe('2026-12-22 14:52:11')
+  expect(formatMoment(afternoon, '12-hour')).toBe('2026-12-22 2:52:11 PM')
+  expect(formatMoment(new Date(2026, 0, 2, 0, 5, 9).getTime(), '12-hour')).toBe('2026-01-02 12:05:09 AM')
+  expect(formatMoment(Date.UTC(2026, 0, 2, 3, 4, 5), '24-hour-utc')).toBe('2026-01-02 03:04:05 UTC')
+})
+
+test('/skin time is off until asked for, and a stored value survives', () => {
+  expect(DEFAULT_PREFS.time).toBe(false)
+  expect(runSkinCommand('time on', DEFAULT_PREFS, []).prefs.time).toBe(true)
+  expect(parsePrefs({ time: true }, []).time).toBe(true)
+  expect(parsePrefs({ time: 'yes' }, []).time).toBe(false)
+  expect(runSkinCommand('time', DEFAULT_PREFS, []).message).toBe('usage: /skin time on|off')
+})
+
+test('a script is one line in the shell card header', () => {
+  expect(commandLine('pnpm test')).toBe('pnpm test')
+  expect(commandLine("python - <<'EOF'\nprint(1)\nprint(2)\nEOF")).toBe("python - <<'EOF' …")
+  expect(commandLine('\n  ls   -la\n')).toBe('ls -la')
+  expect(commandLine('')).toBe('')
 })

@@ -6,11 +6,13 @@ export const DEFAULT_PREFS: Prefs = {
   icons: 'unicode',
   prompt: 'left',
   words: 'skin',
+  code: 'skin',
   rail: true,
   tables: 'on',
   shimmer: true,
   band: false,
   countdown: false,
+  time: false,
   clipOutput: false,
   markdown: true,
   quiet: false,
@@ -35,6 +37,7 @@ export const TOGGLES = {
   shimmer: 'shimmer',
   band: 'band',
   countdown: 'countdown',
+  time: 'time',
   clip: 'clipOutput',
   markdown: 'markdown',
   quiet: 'quiet',
@@ -100,11 +103,13 @@ export function parsePrefs(raw: unknown, names: readonly string[]): Prefs {
     icons: saved.icons === 'ascii' ? 'ascii' : 'unicode',
     prompt: saved.prompt === 'right' || saved.prompt === 'plain' ? saved.prompt : 'left',
     words: saved.words === 'claude' ? 'claude' : 'skin',
+    code: saved.code === 'accent' ? 'accent' : 'skin',
     rail: flagOr(saved.rail, DEFAULT_PREFS.rail),
     tables: tablesOr(saved.tables, DEFAULT_PREFS.tables),
     shimmer: flagOr(saved.shimmer, DEFAULT_PREFS.shimmer),
     band: flagOr(saved.band, DEFAULT_PREFS.band),
     countdown: flagOr(saved.countdown, DEFAULT_PREFS.countdown),
+    time: flagOr(saved.time, DEFAULT_PREFS.time),
     clipOutput: flagOr(saved.clipOutput, DEFAULT_PREFS.clipOutput),
     markdown: flagOr(saved.markdown, DEFAULT_PREFS.markdown),
     quiet: flagOr(saved.quiet, DEFAULT_PREFS.quiet),
@@ -174,10 +179,13 @@ export function listing(current: Prefs, names: readonly string[], extra: readonl
         ['icons', current.icons],
         ['prompt', current.prompt],
         ['words', current.words],
+        ['code', current.code],
         ['rail', onOff(current.rail)],
         ['tables', current.tables],
         ['shimmer', onOff(current.shimmer)],
         ['band', onOff(current.band)],
+        ['countdown', onOff(current.countdown)],
+        ['time', onOff(current.time)],
         ['clip', onOff(current.clipOutput)],
         ['markdown', onOff(current.markdown)],
         ['quiet', onOff(current.quiet)],
@@ -224,11 +232,13 @@ export const helpText = (): string =>
         ['`/skin tables on/text/off`', 'tables as cards, as selectable text, or Claude Code\'s own'],
         ['`/skin prompt left/right/plain`', 'which side your prompt\'s outline sits on, or a plain marker'],
         ['`/skin words claude/skin`', 'whose words the spinner and the turn footer show'],
+        ['`/skin code skin/accent`', 'inline code in the skin\'s colour, or an accent red'],
         ['`/skin icons unicode/ascii`', 'the icon set'],
         ['`/skin rail on/off`', 'the coloured rail beside tool rows'],
         ['`/skin shimmer on/off`', 'the band of light across the spinner word'],
         ['`/skin band on/off`', 'the usage meters above the prompt'],
         ['`/skin countdown on/off`', 'time left on each limit in the band'],
+        ['`/skin time on/off`', 'date and time on the turn footer and your prompts'],
         ['`/skin clip on/off`', 'trim Claude Code\'s own shell output to its head and tail'],
         ['`/skin markdown on/off`', 'alerts and task lists drawn'],
         ['`/skin quiet on/off`', 'fold reads, searches and read-only commands to one row'],
@@ -297,6 +307,10 @@ export function runSkinCommand(args: string, current: Prefs, names: readonly str
       return value === 'claude' || value === 'skin'
         ? changed({ ...current, words: value }, `words: ${value}`)
         : refused(current, 'usage: /skin words claude|skin')
+    case 'code':
+      return value === 'skin' || value === 'accent'
+        ? changed({ ...current, code: value }, `code ${value}`)
+        : refused(current, 'usage: /skin code skin|accent')
     case 'icons':
       return value === 'unicode' || value === 'ascii'
         ? changed({ ...current, icons: value }, `icons: ${value}`)

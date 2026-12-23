@@ -48,7 +48,7 @@
     {
       "name": "skins",
       "source": "./plugins/skins",
-      "description": "Skins for Claude Code: tool rows with icons, diff, table and Mermaid chart cards, a usage band and fifteen themes. /skin swaps them live."
+      "description": "Skins for Claude Code: tool rows with icons, diff, table and Mermaid chart cards, a usage band and sixteen skins. /skin swaps them live."
     },
     {
       "name": "redgreen",

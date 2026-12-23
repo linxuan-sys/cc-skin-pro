@@ -8,7 +8,7 @@ import { forTheme, gnomeDark, macDark, resolveLight, windowsDark } from './light
 import { parseFolders, prefsFor, withFolder, withoutFolder } from './folders'
 import { DESIGN_TOOL, runDesign } from './designer'
 import type { DesignState } from './designer'
-import { clipLines, diffstat, pick } from './format'
+import { clipLines, diffstat, formatMoment, pick } from './format'
 import { bodyOf, inputFields, isOpen } from './detail'
 import { disclosedRow, openedRows } from './detail-rows'
 import { copyOf } from './markdown'
@@ -30,9 +30,9 @@ import { shortenPath } from './format'
 import { kindOf, summarize, toolLabel } from './tools'
 import { commandOf, errorLine, isQuiet, quietLabel } from './quiet'
 import { MAX_MARKDOWN, replySegments } from './reply'
-import { isDue, isNewer, LATEST_URL, STAR_NOTICE, starStep, updateNotice, versionOf } from './updates'
+import { isDue, isNewer, LATEST_URL, updateNotice, versionOf } from './updates'
 import { hyperlinksFrom, touchOf } from './links'
-import type { Checked, Star } from './updates'
+import type { Checked } from './updates'
 
 const SETTINGS = 'skins-settings'
 const GALLERY = 'skins-gallery'
@@ -56,6 +56,11 @@ const FAST_RETRIES = 4
 const RETRY_MAX_MS = 1000
 const STALE_AHEAD_MS = RETRY_MAX_MS + 1000
 const KEPT_TURNS = 40
+
+// A turn's footer stats are keyed by its duration. An integer-like key would be enumerated
+// in numeric order, so the trim would keep the longest turns rather than the newest (#106).
+export const turnKey = (durationMs: number | undefined): string => `d${durationMs}`
+
 // How often an `auto` theme asks the system again: nothing tells a plugin it changed.
 const APPEARANCE_MS = 5000
 
@@ -64,6 +69,10 @@ const customAtom = atom({ plugin: 'skins', key: 'custom' } as const, {})
 const startedAtom = atom({ plugin: 'skins', key: 'startedAt' } as const, 0)
 const frameAtom = atom({ plugin: 'skins', key: 'frame' } as const, 0)
 const turnsAtom = atom({ plugin: 'skins', key: 'turns' } as const, {})
+// When a row was stored, for `/skin time`. Kept whether or not it is on, so switching it on
+// dates the rows already there; a resumed session's older rows have none and show none.
+const storedAtAtom = atom({ plugin: 'skins', key: 'storedAt' } as const, 0)
+const timeFormatAtom = atom({ plugin: 'skins', key: 'timeFormat' } as const, 'auto')
 const durationAtom = atom({ plugin: 'skins', key: 'duration' } as const, -1)
 const editingAtom = atom({ plugin: 'skins', key: 'editing' } as const, 'user' as SkinSlot)
 const lightAtom = atom({ plugin: 'skins', key: 'isLight' } as const, false)
@@ -176,14 +185,46 @@ async function systemDark($: EngineInterface): Promise<boolean | undefined> {
   return undefined
 }
 
+async function keepTimeFormat($: EngineInterface, value: unknown): Promise<void> {
+  const format = typeof value === 'string' ? value : 'auto'
+
+  if ((await read($, timeFormatAtom)) !== format) {
+    await update($, timeFormatAtom, () => format)
+  }
+}
+
+// A row's date and time while `/skin time` is on; undefined where none was recorded.
+async function momentOf($: EngineInterface, e: { requestId: string }, prefs: Prefs): Promise<string | undefined> {
+  const at = prefs.time ? await read($, memberOf(storedAtAtom, { requestId: e.requestId })) : 0
+
+  return at === 0 ? undefined : formatMoment(at, await read($, timeFormatAtom))
+}
+
 // Claude Code's own theme decides whether skins draw for a light or a dark background:
 // `SKINS_THEME` first, then the theme setting, and for `auto` the terminal and the system.
 // `theme` is a value just written, which `$.config.list()` does not answer with yet.
 // Resolves true when the answer came from the system's appearance, which can change under it.
+// A setting that cannot be read (no session bound yet, or an organization policy that keeps
+// settings from user plugins, #107) still lets SKINS_THEME and the system decide; the
+// rejection is passed on once the palette is set, so the caller can try the setting again.
 async function refreshTheme($: EngineInterface, theme?: unknown): Promise<boolean> {
+  let unread: unknown
+  const setting =
+    theme ??
+    (await $.config.list().then(
+      async rows => {
+        await keepTimeFormat($, rows.find(row => row.key === 'timeFormat')?.value)
+
+        return rows.find(row => row.key === 'theme')?.value
+      },
+      (error: unknown) => {
+        unread = error ?? new Error('theme setting unreadable')
+        return undefined
+      },
+    ))
   const hints = {
     override: await $.env.get('SKINS_THEME'),
-    theme: theme ?? (await $.config.list()).find(row => row.key === 'theme')?.value,
+    theme: setting,
     colorfgbg: await $.env.get('COLORFGBG'),
   }
   // Asks the system only when nothing before it decided.
@@ -196,6 +237,10 @@ async function refreshTheme($: EngineInterface, theme?: unknown): Promise<boolea
     await update($, lightAtom, () => isLight)
   }
 
+  if (unread !== undefined) {
+    throw unread
+  }
+
   return dark !== undefined
 }
 
@@ -203,7 +248,11 @@ async function refreshTheme($: EngineInterface, theme?: unknown): Promise<boolea
 let appearance: Timer | undefined
 
 async function followTheme($: EngineInterface, theme?: unknown): Promise<void> {
-  const followsSystem = await refreshTheme($, theme)
+  const followsSystem = await refreshTheme($, theme).catch((error: unknown) => {
+    appearance?.cancel()
+    appearance = undefined
+    throw error
+  })
 
   appearance?.cancel()
   appearance = followsSystem
@@ -415,6 +464,11 @@ const sessionId = ($: EngineInterface): Promise<string | undefined> => $.session
 // rejects while the prefs already load. The next draw or row reads it again (#77).
 let themePending = false
 
+// Every draw retries, so a setting that never becomes readable (#107) stops being asked for
+// after this many tries; a new session starts the count again.
+const THEME_RETRIES = 20
+let themeTries = 0
+
 async function retryTheme($: EngineInterface): Promise<void> {
   if (!themePending) {
     return
@@ -423,7 +477,8 @@ async function retryTheme($: EngineInterface): Promise<void> {
   themePending = false
 
   await followTheme($).catch((error: unknown) => {
-    themePending = true
+    themeTries += 1
+    themePending = themeTries < THEME_RETRIES
     $.ui.log(`theme not read yet: ${error instanceof Error ? error.message : String(error)}`, { to: 'debug' })
   })
 }
@@ -453,6 +508,7 @@ async function reloadIfNewSession($: EngineInterface, known?: string): Promise<v
 
   // The prefs stand without the theme; only the theme waits for the bind.
   themePending = true
+  themeTries = 0
   await retryTheme($)
 }
 
@@ -581,18 +637,6 @@ async function checkForUpdate($: EngineInterface): Promise<boolean> {
   return false
 }
 
-async function askForStar($: EngineInterface): Promise<void> {
-  const step = starStep(await $.store.get('star'), await $.clock.now())
-
-  if (step.save !== undefined) {
-    await $.store.set('star', step.save satisfies Star)
-  }
-
-  if (step.ask) {
-    $.ui.toast(STAR_NOTICE, { timeoutMs: 12_000 })
-  }
-}
-
 async function commit($: EngineInterface, state: DesignState): Promise<void> {
   await update($, customAtom, () => state.custom)
   await update($, prefsAtom, () => state.prefs)
@@ -651,7 +695,7 @@ export const register: Register = on => {
     await $.command.register({
       name: 'skin',
       description: 'Open the skin settings, or /skin <name | list | help | off>',
-      argumentHint: '[help | gallery | copy | copy code | name | list | off | calm | pin | unpin | share | rail | tables | shimmer | band | countdown | clip | markdown | quiet | charts | math | commands | shell | highlight | hints | links | fold | expand | compact | icons | prompt | words]',
+      argumentHint: '[help | gallery | copy | copy code | name | list | off | calm | pin | unpin | share | rail | tables | shimmer | band | countdown | time | clip | markdown | quiet | charts | math | commands | shell | highlight | hints | links | fold | expand | compact | icons | prompt | words]',
       immediate: true,
     })
     const designTool = $.tool
@@ -673,18 +717,14 @@ export const register: Register = on => {
     loadedFor = await sessionId($)
     await load($)
     await refreshUsage($)
-    await followTheme($)
+    themeTries = 0
+    themePending = true
+    await retryTheme($)
 
     // Off the start's path: a slow or offline network must not hold the session up.
-    // The star ask waits a session when the update notice is showing; one toast at a time.
-    const logDebug = (error: unknown) => $.ui.log(error instanceof Error ? error.message : String(error), { to: 'debug' })
-    void checkForUpdate($)
-      .catch((error: unknown) => {
-        logDebug(error)
-        return false
-      })
-      .then(told => (told ? undefined : askForStar($)))
-      .catch(logDebug)
+    void checkForUpdate($).catch((error: unknown) => {
+      $.ui.log(error instanceof Error ? error.message : String(error), { to: 'debug' })
+    })
 
     // Only the spinner reads the frame, so a tick redraws the spinner and nothing else.
     ticker?.cancel()
@@ -746,16 +786,27 @@ export const register: Register = on => {
       await followTheme($, result.value)
     }
 
+    if (e.key === 'timeFormat' && result.deny === undefined) {
+      await keepTimeFormat($, result.value)
+    }
+
     return result
   })
 
   // Loads the prefs again for a new session (see loadedFor), and notes which prompts carried images,
-  // so their row keeps Claude Code's drawing of them.
+  // so their row keeps Claude Code's drawing of them, and when prompts and turn footers were stored.
   on('session.append', async ($, e, next) => {
     await reloadIfNewSession($)
     await retryTheme($)
     const stored = await next(e)
     const hasImage = e.door === 'prompt' && e.message.content.some(block => block.type === 'image')
+
+    const isDated = e.door === 'prompt' || (e.door === 'notice' && e.message.name === 'turn_duration')
+
+    if (isDated && e.agentId === undefined && stored.uuid !== undefined) {
+      const now = await $.clock.now()
+      await update($, memberOf(storedAtAtom, { requestId: stored.uuid }), () => now)
+    }
 
     if (hasImage && stored.uuid !== undefined) {
       await update($, memberOf(imagesAtom, { requestId: stored.uuid }), () => true)
@@ -777,7 +828,7 @@ export const register: Register = on => {
       isWorking = false
       const finished = stats
       await update($, turnsAtom, turns =>
-        Object.fromEntries([...Object.entries(turns), [String(e.durationMs), finished]].slice(-KEPT_TURNS)),
+        Object.fromEntries([...Object.entries(turns), [turnKey(e.durationMs), finished]].slice(-KEPT_TURNS)),
       )
 
       if (e.answer.trim() !== '') {
@@ -927,6 +978,7 @@ export const register: Register = on => {
         void commit($, { ...state, prefs: { ...prefs, icons: prefs.icons === 'unicode' ? 'ascii' : 'unicode' } }),
       prompt: () => void commit($, { ...state, prefs: { ...prefs, prompt: PROMPT_NEXT[prefs.prompt] } }),
       words: () => void commit($, { ...state, prefs: { ...prefs, words: prefs.words === 'skin' ? 'claude' : 'skin' } }),
+      code: () => void commit($, { ...state, prefs: { ...prefs, code: prefs.code === 'skin' ? 'accent' : 'skin' } }),
       edit: slot => void update($, editingAtom, () => slot),
       paint: hex => {
         const made = withSlot(prefs.skin === 'off' ? DEFAULT_PREFS.skin : prefs.skin, custom, editing, hex)
@@ -1136,7 +1188,7 @@ export const register: Register = on => {
     const hasImages = await read($, memberOf(imagesAtom, e))
 
     // Claude Code draws the images; the text is already in the outline above them.
-    return promptRow(look, e.props.text, hasImages ? await next({ ...e, props: { ...e.props, text: '' } }) : undefined)
+    return promptRow(look, e.props.text, hasImages ? await next({ ...e, props: { ...e.props, text: '' } }) : undefined, await momentOf($, e, active.prefs))
   })
 
   // While charts are drawn, the model learns it can answer a "show me" with a Mermaid
@@ -1259,7 +1311,7 @@ export const register: Register = on => {
     const turns = await read($, turnsAtom)
     const word = active.prefs.words === 'claude' ? e.props.word : (pick(active.skin.done, e.props.word) ?? e.props.word)
 
-    return footerRow(lookOf($.ui.resolve(e), active, e.surface), word, e.props.durationMs, turns[String(e.props.durationMs)])
+    return footerRow(lookOf($.ui.resolve(e), active, e.surface), word, e.props.durationMs, turns[turnKey(e.props.durationMs)], await momentOf($, e, active.prefs))
   })
 
   // The band above the prompt: context and plan limits. Another mod's drawing there,
