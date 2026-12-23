@@ -17,7 +17,7 @@
 ## Types and lint
 
 - `tsconfig.json` checks `hooks`, `tests` and `types` against the engine types vendored in `types/engine/`; the `lint` workflow runs `tsc` and oxlint on every change
-- When Claude Code updates, hot-reload the mod so the engine rewrites `.claude-plugin/types/`, copy `claude-code/index.d.ts` and `claude-code-tools/index.d.ts` from there over the same paths under `types/engine/`, and fix what `tsc -p tsconfig.json` reports. Never vendor `claude-code-mcp`: it lists the local session's MCP tools
+- When Claude Code updates, hot-reload the mod so the engine rewrites `.claude-plugin/types/`, run `bun scripts/engine.ts` to copy the engine and built-in tool declarations under `types/engine/` in files the plugin validator can read, and fix what `tsc -p tsconfig.json` reports. Never vendor `claude-code-mcp`: it lists the local session's MCP tools
 
 ## Merging
 
@@ -27,19 +27,21 @@
 
 ## Review guidelines
 
+- For code review, apply the checks and severities in [REVIEW.md](REVIEW.md)
 - `README.md` is a short human description of the scope, the vision and the features. Bug fixes, edge cases and internal details never go in it; they belong in `docs/` and the release notes. Never ask for a README change for a fix
 - Flag `README.md` only when a feature, key, setting or its default, the version badge or the install steps are out of date, or a screenshot or GIF shows old behaviour (name the file)
 
 ## Tests
 
 - Run tests with `claude plugin test .`, never `bun test`: `claude-code/testing` only exists inside that harness, so bun fails to resolve it
+- CI runs the full suite on Linux. macOS and Windows skip only `tests/surfaces.test.tsx`. Put host-sensitive tests in `tests/paths.test.ts` or another test file so all three runners exercise them (#44, #121)
 - A PR keeps the version of the release branch it targets, set when that branch was cut, so one release never carries two bumps; `.githooks/pre-push` and the version-bump workflow refuse a branch that does not
 
 ## Branches
 
 - Two release branches exist at all times, both cut from `main` after each release:
-  - `release/<next patch>`, now `release/0.10.2`: fixes and small changes
-  - `release/<next minor>.0`, now `release/0.11.0`: new features, new settings and behaviour changes
+  - `release/<next patch>`, now `release/0.15.1`: fixes and small changes
+  - `release/<next minor>.0`, now `release/0.16.0`: new features, new settings and behaviour changes
 - A release branch is named after the version it carries; the version check refuses a `release/*` branch whose `.claude-plugin/plugin.json` says otherwise
 - Target every PR at one of them, never at `main`: a fix or small change goes to the patch branch, anything else to the feature branch; when unsure, the feature branch
 - Pick the target from what the PR changes for the user:

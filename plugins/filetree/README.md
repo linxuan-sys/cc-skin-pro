@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.306-D97757?logo=claude&logoColor=fff" alt="Claude Code 2.1.306 or newer">
-  <img src="https://img.shields.io/badge/version-0.10.2-blue" alt="Version">
+  <img src="https://img.shields.io/badge/Claude_Code-%E2%89%A5_2.1.347-D97757?logo=claude&logoColor=fff" alt="Claude Code 2.1.347 or newer">
+  <img src="https://img.shields.io/badge/version-0.15.1-blue" alt="Version">
   <img src="https://img.shields.io/badge/type-mod-6f42c1" alt="Claude Code mod">
   <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
 </p>
@@ -34,7 +34,7 @@
 * Show/nav all files in a directory (with support for Git status, nvim bindings)
 * Animations show where Claude is reading/working
 * Keyboard shortcuts:
-   * Nav directories with `z` (zoxide-like)
+   * Nav directories with `z` (zoxide-like, or type a path)
    * Search with `s` or `i` (in highlighted folder) or `q` (in file contents)
    * Diff files with `d` or all changed files in a folder
 * Terminal-first features: File previews, directory size treemap, and more
@@ -64,13 +64,16 @@ An install fails with `Unrecognized key: "options"` on Claude Code older than 2.
 - File tree of the cwd or a pinned folder, with Git, size, line count and date columns ([tree](docs/tree.md))
 - Collapse all, and expand all up to three levels deep ([tree](docs/tree.md))
 - Symlink arrows, a brain on agent instruction files, and Nerd Font, plain or text glyphs ([tree](docs/tree.md))
+- File type icons from Material Icon Theme in the Desktop app, in colors that stay readable in light and dark mode ([tree](docs/tree.md))
 - Search by name across unopened folders, by case or regular expression, scoped to one folder ([search](docs/search.md))
 - Search inside files with `git grep` or `grep -r`, and open a match at its line ([search](docs/search.md))
 - Jump to any folder zoxide style with `z` ([search](docs/search.md))
+- Go to any folder by typing its path after `z` or the folder button, with Tab completion ([search](docs/search.md))
 - Git status per file and folder, line counts on changed files, and the branch with ahead and behind ([git](docs/git.md))
 - Git and GitHub commands Claude runs show as a status line ([git](docs/git.md))
 - Claude's reads, writes and commits shimmer in the tree, and auto-collapse closes the folders it opened ([activity](docs/activity.md))
 - The Activity shimmer setting turns the shimmer off in every session; the Clawd button in the Desktop app header flips it ([activity](docs/activity.md))
+- Touched only hides every file Claude has not read, written or committed this session, so the tree shows just the files in play ([activity](docs/activity.md))
 - File references with a line in Claude's replies become links to that line ([activity](docs/activity.md))
 - Follow work moves the session to the repo Claude writes in: two or more writes there move it, reads alone never do ([activity](docs/activity.md))
 - IDE-style multi-select; the shaded rows go to Claude as context: the selected row, or up to 100 marked rows ([context](docs/context.md)):
@@ -96,12 +99,13 @@ An install fails with `Unrecognized key: "options"` on Claude Code older than 2.
 
 ## Settings
 
-All settings are in `/config` under filetree, each with its own description there. The header buttons for hidden files, the right column, auto-collapse and the Desktop shimmer save their settings, so every session follows the last choice you made.
+All settings are in `/config` under filetree, each with its own description there. The header buttons for hidden files, touched only, the right column, auto-collapse and the Desktop shimmer save their settings, so every session follows the last choice you made.
 
 ```yaml
 Claude activity:  reads and writes | writes | reads | none
 Activity shimmer: on | off
 Hidden files:     show | hide
+Touched only:     off | on
 Follow Claude:    on | off
 Jump moves Claude: tree and Claude | tree
 Right-click copies: relative | absolute
@@ -138,7 +142,7 @@ In the tree, `e` switches the right column between the age and the exact date an
 
 In the terminal the accent colors folders, the root, the cursor, search matches and the top-level boxes of the cells treemap. It is the terminal's bright blue with a dark Claude theme and its blue with a light one. `accent=#hex` in Palette sets another color for all of them.
 
-Transparent background needs Claude Code 2.1.311 or newer. On an older one the setting does nothing and filetree says so at session start. It clears the pane in the terminal; the Desktop app keeps painting `bg` from Palette.
+Transparent background clears the pane in the terminal. The Desktop app keeps painting `bg` from Palette.
 
 Follow work is described in [Claude activity](docs/activity.md).
 
@@ -149,7 +153,7 @@ Pinned root keeps the tree on one folder in every session, while `/cd` and Follo
 ## Requirements
 
 ```yaml
-required:  Claude Code 2.1.306 or newer, git
+required:  Claude Code 2.1.347 or newer, git
 optional:
   inotifywait:            live updates on Linux (inotify-tools)
   magick or ffmpeg:       images other than PNG, video frames
@@ -185,10 +189,12 @@ Turn on the git hooks once per clone. The pre-commit hook runs the fast checks i
 git config core.hooksPath .githooks
 ```
 
-The same checks run on macOS, Windows and Linux in CI on every push that touches the plugin.
+For plugin changes, CI runs the full suite on Linux. macOS and Windows repeat the path and platform checks. Put cases that depend on the host’s path handling in `tests/paths.test.ts`.
+
+`hooks/material.ts` is generated; never edit it by hand. `bun scripts/material.ts` downloads the pinned Material Icon Theme release from npm, checks its integrity, and writes the file and the theme's license again; to move to a newer release, change `VERSION` and `INTEGRITY` in the script first.
 
 ## License
 
-[MIT](LICENSE). The treemap labels use glyphs from [Terminus Font](https://terminus-font.sourceforge.net/) by Dimitar Zhekov (Lat2-Terminus16, SIL Open Font License 1.1).
+[MIT](LICENSE). The treemap labels use glyphs from [Terminus Font](https://terminus-font.sourceforge.net/) by Dimitar Zhekov (Lat2-Terminus16, SIL Open Font License 1.1). The Desktop file icons come from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) 5.40.0 by Material Extensions ([MIT](third-party/material-icon-theme/LICENSE)).
 
 *This project is inspired by my Omarchy app [FileBlade](https://github.com/data-goblin/fileblade)*

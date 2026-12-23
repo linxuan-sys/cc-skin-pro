@@ -35,6 +35,7 @@ pull request credits them even when the code that shipped was rewritten.
 - Age style setting that writes the age column in words, and the `e` key that flips age and exact time: [@MiguelDiLalla](https://github.com/MiguelDiLalla) ([#89](https://github.com/data-goblin/claude-code-filetree/pull/89))
 - A linked worktree of the current repo no longer moves Claude under Follow work: [@nycom](https://github.com/nycom) ([#96](https://github.com/data-goblin/claude-code-filetree/pull/96))
 - Writes by subagents and Workflow agents never move Claude on their own under Follow work: [@nycom](https://github.com/nycom) ([#97](https://github.com/data-goblin/claude-code-filetree/pull/97))
+- Touched only setting and button, a view of just the files Claude has touched this session: [@nickawilliams](https://github.com/nickawilliams) ([#128](https://github.com/data-goblin/claude-code-filetree/pull/128))
 
 ## Ideas
 
@@ -44,6 +45,7 @@ pull request credits them even when the code that shipped was rewritten.
 
 - Dropping the classic and prompt.attachment hooks that Team and Enterprise sessions skip: [@Liquidmasl](https://github.com/Liquidmasl) ([#27](https://github.com/data-goblin/claude-code-filetree/issues/27))
 - The report that the Desktop pane drew nothing, which led to the 0.6.0 Desktop redesign: [@vitalized](https://github.com/vitalized) ([#41](https://github.com/data-goblin/claude-code-filetree/issues/41))
+- File type icons from Material Icon Theme in the Desktop pane, picked by file name and then the longest suffix: [@MiguelDiLalla](https://github.com/MiguelDiLalla) ([#90](https://github.com/data-goblin/claude-code-filetree/issues/90))
 
 ## Bug reports
 
@@ -62,3 +64,4 @@ pull request credits them even when the code that shipped was rewritten.
 - Background date and file-count scans of home folders started over after every Bash write and kept two cores busy, with the cause and fixes: [@toverux](https://github.com/toverux) ([#91](https://github.com/data-goblin/claude-code-filetree/issues/91))
 - Desktop rows flooded the page again with the shimmer on, with the shimmer-off check that pointed at the cause: [@useynov](https://github.com/useynov) ([#94](https://github.com/data-goblin/claude-code-filetree/issues/94))
 - Follow work moved the session into a sibling git worktree when subagents or Workflow agents wrote there, with the transcript trail and fixes: [@nycom](https://github.com/nycom) ([nycom/claude-kit#44](https://github.com/nycom/claude-kit/issues/44))
+- Unreadable selection and search rows on light custom themes, with the cause and reproduction steps: [@cannobbio](https://github.com/cannobbio) ([#110](https://github.com/data-goblin/claude-code-filetree/issues/110))

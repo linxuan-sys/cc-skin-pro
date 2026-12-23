@@ -52,9 +52,7 @@ declare module 'claude-code' {
       selected: number | null
     }
   }
-}
 
-declare module 'claude-code' {
   interface EngineInterface {
     after: { open: () => Promise<void> }
   }

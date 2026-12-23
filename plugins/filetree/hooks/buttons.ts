@@ -1,10 +1,15 @@
-import type { EngineInterface, PluginOptions, Timer } from 'claude-code'
+import { isLight, themeBase, type ThemeBase } from './term'
+import { isAbsolute, join, posix } from './tree'
+import { has } from './util'
+import type { EngineInterface, Timer } from 'claude-code'
 import type { FileTree } from '../types'
+import type { FiletreeOptions } from '../types/options'
 import { settings, machine, flashing } from './state'
 import { get, patch } from './store'
 import { armCollapse, autoCollapseOn } from './activity'
+import { search } from './search'
 
-export type ButtonName = 'shimmer' | 'hidden' | 'column' | 'collapse'
+export type ButtonName = 'shimmer' | 'hidden' | 'touched' | 'column' | 'collapse'
 
 type Button = {
   values: readonly string[]
@@ -61,6 +66,17 @@ export const BUTTONS: Record<ButtonName, Button> = {
     next: was => (was === 'show' ? 'hide' : 'show'),
     stays: v => `Hidden files stay ${v === 'show' ? 'shown' : 'hidden'}`,
   },
+  touched: {
+    values: ['off', 'on'],
+    fallback: 'off',
+    read: t => (t.touchedOnly ? 'on' : 'off'),
+    write: v => {
+      settings.touchedOnlyDefault = v === 'on'
+    },
+    live: v => ({ touchedOnly: v === 'on' }),
+    next: was => (was === 'on' ? 'off' : 'on'),
+    stays: v => `Touched only stays ${v}`,
+  },
   column: {
     values: ['date', 'age', 'size', 'loc', 'files'],
     fallback: 'date',
@@ -97,7 +113,7 @@ function pick(name: ButtonName, raw: unknown): string | undefined {
   return typeof raw === 'string' && BUTTONS[name].values.includes(raw) ? raw : undefined
 }
 
-export function readButtons(options: PluginOptions): void {
+export function readButtons(options: FiletreeOptions): void {
   for (const name of NAMES) BUTTONS[name].write(pick(name, options?.[name]) ?? BUTTONS[name].fallback)
 }
 
@@ -109,6 +125,10 @@ async function apply($: EngineInterface, name: ButtonName, value: string): Promi
   else void $.ui.invalidate('ui.render')
   if (name === 'column') syncAgeTick($)
   if (name === 'collapse') await settleCollapse($)
+  if (name === 'touched') {
+    const t = await get($)
+    if (t.query.trim() && !t.searchContent) await search($, t.query)
+  }
 }
 
 async function save($: EngineInterface, name: ButtonName, value: string): Promise<string> {
@@ -133,12 +153,40 @@ export async function toggleTime($: EngineInterface): Promise<void> {
   await pressButton($, 'column', BUTTONS.column.read(await get($)) === 'age' ? 'date' : 'age')
 }
 
+async function terminalTheme($: EngineInterface, value: unknown): Promise<typeof machine.terminalTheme> {
+  if (typeof value !== 'string') return 'dark'
+  if (!value.startsWith('custom:')) return themeBase(value, 'unknown')
+  const name = value.slice('custom:'.length)
+  if (!name || /[\\/:\0]/.test(name) || name === '.' || name === '..') return 'unknown'
+  const dir = posix((await $.env.get('CLAUDE_CONFIG_DIR')) || (machine.home && join(machine.home, '.claude')))
+  if (!isAbsolute(dir)) return 'unknown'
+  const path = join(dir, `themes/${name}.json`)
+  const current = machine.terminalTheme
+  return { path, base: typeof current === 'object' && current.path === path ? current.base : 'dark' }
+}
+
+export async function terminalColors($: EngineInterface): Promise<{ base: ThemeBase; ground?: string }> {
+  const theme = machine.terminalTheme
+  if (typeof theme === 'string') return { base: theme }
+  try {
+    const { mtimeMs, size } = await $.fs.stat(theme.path)
+    const stamp = `${mtimeMs}:${size}`
+    if (stamp === theme.stamp) return theme
+    const file: unknown = JSON.parse(await $.fs.read(theme.path))
+    theme.base = themeBase(has(file, 'base') ? file.base : undefined, 'dark')
+    theme.stamp = stamp
+    return theme
+  } catch {}
+  delete theme.stamp
+  return { base: theme.base, ground: isLight(theme.base) ? 'ansi256(255)' : undefined }
+}
+
 export async function readConfig($: EngineInterface): Promise<void> {
   const rows = await $.config.list()
   const theme = rows.find(r => r.key === 'theme')
-  const light = typeof theme?.value === 'string' && theme.value.startsWith('light')
-  let changed = light !== machine.lightTerminal
-  machine.lightTerminal = light
+  const next = await terminalTheme($, theme?.value)
+  let changed = next !== machine.terminalTheme
+  machine.terminalTheme = next
   for (const name of NAMES) {
     const value = pick(name, rows.find(r => KEYS[name].test(r.key))?.value)
     if (value === undefined || value === BUTTONS[name].read(await get($))) continue

@@ -56,6 +56,8 @@ export type FileTree = {
   flashDim: string[]
   flashOn: boolean
   flashTones: Record<string, string>
+  touched: string[]
+  touchedOnly: boolean
   scroll: number | null
   preview: string
   previewTop: number
@@ -81,9 +83,6 @@ export type RootState = {
 }
 
 declare module 'claude-code' {
-  interface EngineInterface {
-    filetree: { open: () => Promise<void> }
-  }
   interface PluginState {
     filetree: {
       tree: FileTree
@@ -92,5 +91,9 @@ declare module 'claude-code' {
       activity: Activity[]
       visits: Record<string, { n: number; at: number }>
     }
+  }
+
+  interface EngineInterface {
+    filetree: { open: () => Promise<void> }
   }
 }

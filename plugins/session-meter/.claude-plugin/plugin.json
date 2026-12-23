@@ -1,10 +1,12 @@
 {
   "name": "session-meter",
-  "version": "0.4.26",
-  "description": "Local fork of session-meter 0.4.26: a live /ctx pane for context breakdown, usage limits with pace, tool calls and model requests; sends the model one-time threshold notes and can compact or clear on its own",
+  "version": "0.7.0",
+  "description": "Local fork of session-meter 0.7.0: a live /ctx pane for context breakdown, usage limits with pace, tool calls and model requests; sends the model one-time threshold notes and can compact or clear on its own",
   "author": { "name": "Mehmet Aras", "url": "https://github.com/arasovic" },
   "repository": "https://github.com/arasovic/claude-code-mods",
   "license": "MIT",
+  "network": { "hosts": [] },
+  "types": "./types/index.d.ts",
   "keywords": [
     "session",
     "usage",
@@ -13,7 +15,6 @@
     "pane",
     "fork"
   ],
-  "types": "./types/index.d.ts",
   "userConfig": {
     "autoOpen": {
       "type": "boolean",

@@ -4,10 +4,10 @@ import { settings, ui, flashing, vcs, tree, previewing } from './state'
 import type { EngineInterface } from 'claude-code'
 import { get, patch } from './store'
 import { BRANCH_ROW } from './consts'
-import { ancestorsOf, join, inside, underAny, dirname, posix } from './tree'
-import { exists } from './util'
+import { ancestorsOf, join, inside, underAny, dirname, posix, isAbsolute } from './tree'
+import { removeTemp, exists } from './util'
 import { settleSizes, staleSizes } from './sizes'
-import { changedInRepo, changedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
+import { changedInRepo, changedSince, deletedSince, isIgnored, revealPaths, openDirs, loadDirs } from './listing'
 import { followCwd } from './root'
 import { anchorAt } from './select'
 import { SEARCH_REVEAL_LIMIT } from './search'
@@ -21,6 +21,7 @@ const FIND_LIMIT = 200
 const STALE_LIMIT = 2_000
 const READ_REVEAL_LIMIT = 12
 const COLLAPSE_MS = 10_000
+const TOUCHED_LIMIT = 5_000
 let scanning: Promise<void> | null = null
 let scanJobs: Job[] = []
 
@@ -31,9 +32,17 @@ function keepTop(cur: FileTree, expanded: string[]): Partial<FileTree> {
   return at < 0 ? {} : { scroll: at }
 }
 
-async function flash($: EngineInterface, tones: Record<string, string>): Promise<void> {
+async function noteTouched($: EngineInterface, paths: string[], session: number): Promise<void> {
+  const have = new Set((await get($)).touched)
+  const add = [...new Set(paths.map(posix))].filter(p => p !== BRANCH_ROW && isAbsolute(p) && !have.has(p))
+  if (!add.length || session !== tree.session) return
+  await patch($, cur => ({ touched: [...cur.touched, ...add].slice(-TOUCHED_LIMIT) }))
+}
+
+async function flash($: EngineInterface, tones: Record<string, string>, session: number): Promise<void> {
   const unique = Object.keys(tones)
   if (unique.length === 0) return
+  await noteTouched($, unique, session)
   const mine = ++flashing.generation
   const root = (await get($)).root
   flashing.blink?.cancel()
@@ -83,6 +92,7 @@ async function flash($: EngineInterface, tones: Record<string, string>): Promise
 }
 
 async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
+  const session = tree.session
   const reads = vcs.queuedReads
   vcs.queuedReads = []
   if (jobs.some(j => !j.readOnly)) staleGrep($)
@@ -109,7 +119,10 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
     const changed = [...found.hits, ...found.gone]
     if (!fresh.top && since.os === 'win32') await staleSizes($)
     else await settleSizes($, changed.slice(0, STALE_LIMIT))
-    const hits = found.hits.filter(x => inside(t.root, x) && !underAny(x, ignored, t.root) && !isIgnored(t.root, x)).slice(0, FIND_LIMIT)
+    const keep = (x: string) => inside(t.root, x) && !underAny(x, ignored, t.root) && !isIgnored(t.root, x)
+    const within = found.hits.filter(keep)
+    if (settings.showWrites) await noteTouched($, [...within, ...deletedSince(t.root, before).filter(keep)], session)
+    const hits = within.slice(0, FIND_LIMIT)
     await revealPaths($, hits)
     const loaded = await get($)
     const dirs = [...new Set([loaded.root, ...openDirs(loaded), ...hits.map(dirname), ...found.gone.map(dirname)])].filter(d => inside(loaded.root, d))
@@ -126,21 +139,22 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
   }
   if (settings.showReads) {
     const found: string[] = []
-    for (const r of reads) {
-      if (found.length >= READ_REVEAL_LIMIT) break
-      if (r !== t.root && inside(t.root, r) && !underAny(r, ignored, t.root) && !isIgnored(t.root, r) && (await exists($, r))) found.push(r)
-    }
-    if (found.length) {
-      await revealPaths($, found)
+    for (const r of reads) if (r !== t.root && inside(t.root, r) && !underAny(r, ignored, t.root) && !isIgnored(t.root, r) && (await exists($, r))) found.push(r)
+    await noteTouched($, found, session)
+    const revealed = found.slice(0, READ_REVEAL_LIMIT)
+    if (revealed.length) {
+      await revealPaths($, revealed)
       const shown = new Set((await get($)).nodes.map(n => n.id))
-      for (const r of found) if (shown.has(r) && !tones[r]) tones[r] = 'purple'
+      for (const r of revealed) if (shown.has(r) && !tones[r]) tones[r] = 'purple'
     }
   }
   if (settings.showWrites && actions.length) {
     const final = await get($)
     const committed = actions.some(a => a.verb === 'commit')
     if ((committed || actions.some(a => a.verb === 'add')) && final.top) {
-      const paths = (await gitPaths($, final.root, final.prefix, committed)).filter(x => !underAny(x, ignored, final.root) && !isIgnored(final.root, x)).slice(0, READ_REVEAL_LIMIT)
+      const all = (await gitPaths($, final.root, final.prefix, committed)).filter(x => !underAny(x, ignored, final.root) && !isIgnored(final.root, x))
+      await noteTouched($, all, session)
+      const paths = all.slice(0, READ_REVEAL_LIMIT)
       await revealPaths($, paths)
       const shown = new Set((await get($)).nodes.map(n => n.id))
       for (const x of paths) if (shown.has(x)) tones[x] = 'green'
@@ -149,7 +163,7 @@ async function afterBash($: EngineInterface, jobs: Job[]): Promise<void> {
     if (pushLike) tones[BRANCH_ROW] = pushLike.tone
     else if (committed) tones[BRANCH_ROW] = 'green'
   }
-  await flash($, tones)
+  await flash($, tones, session)
 }
 
 export function scheduleScan($: EngineInterface, job: Job): void {
@@ -163,7 +177,7 @@ export function scheduleScan($: EngineInterface, job: Job): void {
         await afterBash($, jobs)
       } finally {
         const marks = jobs.map(j => j.since.mark).filter(Boolean)
-        if (marks.length) await $.process.run(['rm', '-f', ...marks], { timeoutMs: 3_000 }).catch(() => undefined)
+        await Promise.all(marks.map(mark => removeTemp($, mark)))
       }
     }
   })().finally(() => {
@@ -178,9 +192,11 @@ export function dropPreviews(paths: string[]): void {
 }
 
 export async function touched($: EngineInterface, paths: string[], tone: string, show: boolean): Promise<void> {
+  const session = tree.session
   if (tone !== 'purple') dropPreviews(paths)
   if (tone !== 'purple') markStale($, paths)
   if (tone !== 'purple') staleGrep($)
+  if (show) await noteTouched($, paths, session)
   if (await followCwd($)) return
   const t = await get($)
   if (!t.root) return
@@ -196,7 +212,7 @@ export async function touched($: EngineInterface, paths: string[], tone: string,
   if (!show) return
   const tones: Record<string, string> = {}
   for (const p of within) tones[p] = tone
-  await flash($, tones)
+  await flash($, tones, session)
 }
 
 export async function reveal($: EngineInterface, paths: string[]): Promise<void> {

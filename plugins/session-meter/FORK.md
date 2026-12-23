@@ -1,7 +1,7 @@
 # Local fork
 
 - Upstream: [arasovic/claude-code-mods — session-meter](https://github.com/arasovic/claude-code-mods/tree/main/session-meter)
-- Upstream version: `0.4.26`
+- Upstream version: `0.7.0`
 - Forked: 2026-11-09
 - License: MIT — see [LICENSE](LICENSE), copyright (c) 2026 Mehmet Aras
 
@@ -14,6 +14,8 @@
   - The test helper and desktop mount use the same namespace.
 - README image path points at this plugin's own `docs/session-meter.png`.
 - `autoOpen` now defaults to `false` (upstream: `true`): the pane stays closed until `/ctx`, and turning the option on still opens it at session start.
+- `hooks/register.tsx`: `await refresh($)` is wrapped in `.catch(() => undefined)` in the display/refresh paths (session.start, command.run, session.measure, commit nudge / textAfterCall) so a failed usage read does not break the hook; the decision paths (prompt.submit, tool.call reset, compact) keep the bare await.
+- `hooks/register.tsx`: the `/ctx` command is registered `immediate: true`, and returns `{}` when the pane opens instead of a `Session pane opened.` line, so toggling it prints nothing in the transcript.
 - No threshold, compaction or persistence behaviour was changed.
 
 ## Why this copy exists

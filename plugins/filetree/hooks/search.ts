@@ -41,7 +41,14 @@ export async function search($: EngineInterface, query: string): Promise<string[
   if (!match) return []
   const hits: string[] = []
   const scope = t.searchScope ? `${t.searchScope.replace(/\/$/, '')}/` : ''
-  for (let i = 0; i < index.rel.length && hits.length < SEARCH_REVEAL_LIMIT; i++) if ((!scope || (index.paths[i] ?? '').startsWith(scope)) && match(index.rel[i] ?? '')) hits.push(index.paths[i] ?? '')
+  const now = await get($)
+  const touched = now.touchedOnly ? new Set(now.touched) : null
+  for (let i = 0; i < index.rel.length && hits.length < SEARCH_REVEAL_LIMIT; i++) {
+    const path = index.paths[i] ?? ''
+    if (scope && !path.startsWith(scope)) continue
+    if (touched && !touched.has(path)) continue
+    if (match(index.rel[i] ?? '')) hits.push(path)
+  }
   if ((await get($)).query !== query) return []
   if (match.partial) void $.ui.toast(`regex search stopped after ${hits.length} match${hits.length === 1 ? '' : 'es'}; the pattern is too slow to check every path`)
   await revealPaths($, hits)
@@ -70,10 +77,12 @@ export async function jump($: EngineInterface, query: string, surface?: RenderSu
     if (hit) await openHit($, hit, surface)
     return
   }
-  const hits = (await search($, query)).slice(0, 10)
-  const to = hits[0]
-  if (to) anchorAt(to)
+  const found = (await search($, query)).slice(0, 10)
   await patch($, cur => {
+    const touched = cur.touchedOnly ? new Set(cur.touched) : null
+    const hits = touched ? found.filter(p => touched.has(p)) : found
+    const to = hits[0]
+    if (to) anchorAt(to)
     const open = new Set(cur.expanded)
     for (const p of hits) for (const a of ancestorsOf(p, cur.root)) open.add(a)
     return { query: '', expanded: [...open], ...(to ? { cursor: to, selected: to } : {}), scroll: null }

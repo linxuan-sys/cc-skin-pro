@@ -1,6 +1,6 @@
 # after (local fork)
 
-Forked from [midudev/better-claude — after](https://github.com/midudev/better-claude/tree/main/plugins/after) 0.2.0, MIT, © Miguel Ángel Durán (midudev). Kept in step with upstream 0.2.0 (checked 2026-11-21: every file byte-identical except the changes below).
+Forked from [midudev/better-claude — after](https://github.com/midudev/better-claude/tree/main/plugins/after) 0.2.0, synced to upstream 0.2.2, MIT, © Miguel Ángel Durán (midudev).
 
 Local changes:
 

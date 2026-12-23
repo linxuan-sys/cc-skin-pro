@@ -2,7 +2,7 @@ import type { DiffGroups } from './diff'
 import type { Target } from './open'
 import { parsePalette, type Palette } from './palette'
 import type { Change, Clock, DateFormat, AgeStyle } from './tree'
-import type { TermColors } from './term'
+import type { TermColors, ThemeBase } from './term'
 import type { FileTree, RootMode } from '../types'
 import type { Timer } from 'claude-code'
 import type { Touch } from './work'
@@ -26,7 +26,6 @@ type Settings = {
   groupSetting: DiffGroups
   targetSetting: Target
   palette: Palette
-  transparentAsked: boolean
   paneGround: { backgroundColor?: 'transparent' }
   splitAt: 'bottom' | 'top'
   jumpMovesClaude: boolean
@@ -37,6 +36,7 @@ type Settings = {
   showWrites: boolean
   shimmerOn: boolean
   showHiddenDefault: boolean
+  touchedOnlyDefault: boolean
   columnDefault: Column
   showAge: boolean
   ageStyle: AgeStyle
@@ -65,7 +65,6 @@ export const settings: Settings = {
   groupSetting: 'folder',
   targetSetting: 'auto',
   palette: parsePalette(''),
-  transparentAsked: false,
   paneGround: {},
   splitAt: 'bottom',
   jumpMovesClaude: true,
@@ -76,6 +75,7 @@ export const settings: Settings = {
   showWrites: true,
   shimmerOn: true,
   showHiddenDefault: true,
+  touchedOnlyDefault: false,
   columnDefault: 'date',
   showAge: false,
   ageStyle: 'short',
@@ -96,7 +96,7 @@ export const settings: Settings = {
 }
 
 type Machine = {
-  lightTerminal: boolean
+  terminalTheme: ThemeBase | { path: string; stamp?: string; base: ThemeBase }
   noNerd: boolean
   inTmux: boolean
   inHerdr: boolean
@@ -110,7 +110,7 @@ type Machine = {
 }
 
 export const machine: Machine = {
-  lightTerminal: false,
+  terminalTheme: 'dark',
   noNerd: false,
   inTmux: false,
   inHerdr: false,
@@ -129,6 +129,7 @@ type Tree = {
   watcher: { key: string; stop: () => void } | null
   searchIndex: { root: string; paths: Promise<Indexed> } | null
   mode: RootMode
+  session: number
 }
 
 export const tree: Tree = {
@@ -137,6 +138,7 @@ export const tree: Tree = {
   watcher: null,
   searchIndex: null,
   mode: 'cwd',
+  session: 0,
 }
 
 type Vcs = {
@@ -365,4 +367,6 @@ export const metrics: Metrics = {
 
 export const grep = { key: '', rows: [] as GrepHit[], sel: 0, seq: 0, capped: false, busy: false, note: '', stop: null as (() => void) | null }
 
-export const zjump = { on: false, query: '', sel: 0, rows: [] as string[], seq: 0, held: false, focused: false, when: {} as Record<string, number> }
+export const zjump = { on: false, query: '', sel: 0, rows: [] as string[], seq: 0, held: false, when: {} as Record<string, number> }
+
+export const gotoMode = { on: false, typed: '', sel: -1, dir: '', names: [] as string[], listed: false, note: '', seq: 0, held: false, field: 0, miss: 0 }
