@@ -193,7 +193,8 @@ export const register: Register = on => {
       term === 'xterm-kitty' ||
       term === 'xterm-ghostty' ||
       termProgram === 'kitty' ||
-      termProgram === 'ghostty'
+      termProgram === 'ghostty' ||
+      termProgram === 'herdr'
     hasGraphics = tmux === undefined && nvim === undefined && vimTerminal === undefined && imageTerminal
     epoch += 1
     const mine = epoch
